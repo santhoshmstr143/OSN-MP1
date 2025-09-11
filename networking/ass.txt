@@ -1,0 +1,307 @@
+Networking [Total 80]
+
+Objective: In this part of the mini-project you will be building upon the the unreliable UDP protocol to improve upon its reliability and you will be simulating several core TCP functionalities from scratch. This section is designed to make you familiar with socket programming, TCP and UDP protocols, supporting both file transfer and real-time chat.
+1. Core Functionalities
+1.1 S.H.A.M. Packet Structure [5]
+
+All communication must occur via UDP datagrams. The payload of each datagram will be a S.H.A.M. packet, which you must define using a struct. This header must precede any application data.
+
+
+// Recommended S.H.A.M. Header Structure
+
+struct sham_header {
+
+uint32_t seq_num; // Sequence Number
+
+uint32_t ack_num; // Acknowledgment Number
+
+uint16_t flags; // Control flags (SYN, ACK, FIN)
+
+uint16_t window_size; // Flow control window size
+
+};
+
+    Sequence Number (seq_num): A 32-bit field indicating the byte-stream number of the first byte in this packet’s data segment.
+
+    Acknowledgment Number (ack_num): A 32-bit field that contains the value of the next sequence number the sender of the ACK is expecting to receive. This will be a cumulative acknowledgment.
+
+    Flags (flags): A 16-bit field for connection management. You must implement:
+
+    SYN (Synchronise): 0x1 - Used to initiate a connection.
+
+    ACK (Acknowledge): 0x2 - Indicates the ack_num field is significant.
+
+    FIN (Finish): 0x4 - Used to terminate a connection.
+
+    Window Size (window_size): A 16-bit field for flow control. It specifies the number of data bytes the sender of this packet is willing to accept.
+
+1.2 Connection Management [10]
+
+Your protocol must establish and terminate connections gracefully.
+
+    Three-Way Handshake (Establishment):
+
+    Client -> Server: Sends a packet with the SYN flag set and an initial sequence number X.
+
+    Server -> Client: Responds with a packet where both SYN and ACK flags are set. It uses its own initial sequence number Y and acknowledges the client with ack_num = X + 1.
+
+    Client -> Server: Completes the handshake by sending a packet with the ACK flag set and ack_num = Y + 1. The connection is now established.
+
+    Four-Way Handshake (Termination):
+
+    Initiator -> Other Side: Sends a FIN packet.
+
+    Other Side -> Initiator: Responds with an ACK.
+
+    Other Side -> Initiator: Once it’s ready to close, sends its own FIN.
+
+    Initiator -> Other Side: Responds with a final ACK.
+
+1.3 Data Sequencing and Retransmission[25]
+
+    Data Segmentation: The sender must read a file (or user input) and break it into fixed-size chunks (1024 bytes). Each chunk is the payload for a S.H.A.M. packet.
+
+    Sliding Window: The sender can transmit multiple packets without waiting for an acknowledgment for each one. The number of unacknowledged packets in flight must not exceed a fixed window size (this is different from the window_size and is fixed e.g., 10 packets ).
+
+    Cumulative ACKs: The receiver should send an ACK for the highest in-order sequence number received. For example, if packets 1, 2, and 4 arrive, the receiver sends ACK for sequence 3 (since it’s expecting packet 3 next). It should buffer packet 4.
+
+    Retransmission Timeout (RTO): The sender must maintain a timer for each packet sent. If an ACK for a given packet is not received within a timeout period (e.g., 500ms), the packet must be retransmitted.
+
+Example 1: Basic Retransmission Scenario
+
+This example demonstrates how the system recovers when a single packet is lost.
+
+Scenario Assumptions:
+
+    Sender’s Sliding Window: 4 packets
+    Packet Data Size: 1024 bytes
+    Sequence Numbers (SEQ): Byte-based
+
+Step 1: Initial Transmission
+
+The sender transmits a window of four packets and starts a timer for each one.
+
+    SND DATA SEQ=1
+    SND DATA SEQ=1025 <– This packet is lost
+    SND DATA SEQ=2049
+    SND DATA SEQ=3073
+
+Step 2: Receiver’s Cumulative ACK
+
+The receiver gets packets 1, 3, and 4. Since packet 2 (SEQ=1025) is missing, it can only acknowledge the data it has received contiguously. It buffers packets 3 and 4.
+
+    It sends an ACK for the next byte it expects: RCV sends: ACK=1025
+
+Step 3: Timeout and Selective Retransmission ⏳
+
+The sender’s timer for packet 2 (SEQ=1025) expires. It assumes the packet was lost and retransmits only that packet.
+
+    TIMEOUT SEQ=1025
+    RETX DATA SEQ=1025
+
+Step 4: Recovery and Final ACK
+
+The receiver gets the retransmitted packet 2. It can now process its buffered packets (3 and 4), completing the sequence up to byte 4096.
+
+    It sends a new cumulative ACK for the entire block: RCV sends: ACK=4097
+
+Example 2: The Efficiency of Cumulative ACKs
+
+This section addresses a common question about the previous scenario.
+
+Question: After retransmitting packet 2, does the sender also need to retransmit packets 3 and 4?
+
+Answer: No. The sender does not retransmit packets 3 and 4.
+
+Explanation: The final ACK=4097 sent by the receiver is a cumulative acknowledgment. This single message efficiently informs the sender of two things:
+
+    “I have successfully received all data up to and including byte 4096.”
+    “I am now ready for the next piece of data, which starts at byte 4097.”
+
+When the sender receives this ACK, it knows that the retransmitted packet 2, as well as the originally sent packets 3 and 4, have all been successfully received. It can then cancel any running timers for those packets and continue sending new data. This prevents unnecessary retransmissions and makes the protocol highly efficient.
+2. Flow Control[10]
+
+You must implement a basic sliding window flow control mechanism.
+
+    The receiver must always include its current available buffer space (in bytes) in the window_size field of every packet it sends.
+    The sender must read this window_size from incoming ACK packets.
+    The sender must ensure that the amount of unacknowledged data it has in flight (LastByteSent - LastByteAcked) is always less than or equal to the receiver’s advertised window_size.
+
+3. Implementation and Testing Requirements
+
+To enable quick and automated testing, your programs must adhere to the following specifications.
+3.1 Command-Line Interface
+
+Your client and server must be executable with the following arguments, supporting two modes of operation.
+
+    Server:
+
+./server <port> [--chat] [loss_rate]
+
+    Client:
+
+File Transfer Mode (Default)
+
+./client <server_ip> <server_port> <input_file> <output_file_name> [loss_rate]
+
+Chat Mode
+
+./client <server_ip> <server_port> --chat [loss_rate]
+
+    --chat: An optional flag to activate Chat Mode. When used, all file-related arguments are ignored.
+
+    [loss_rate]: An optional floating-point value between 0.0 and 1.0 indicating the packet loss probability. If not provided, it defaults to 0.0.
+
+3.2 Mode-Specific Behavior [10]
+
+    File Transfer Mode (Default): After the handshake, the client sends the specified file to the server. The server receives and saves the file. This is the behavior if the --chat flag is not present.
+    Chat Mode (--chat): After the handshake, both client and server enter a loop to handle concurrent input from the keyboard (stdin) and the network socket. Typing /quit in the chat should initiate the 4-way FIN handshake to terminate the connection.
+    Hint: Use the select() system call to monitor both stdin (file descriptor 0) and your socket to handle I/O without threads.
+
+3.3 Standardized Output for Verification [5]
+
+This requirement applies to File Transfer Mode only. Upon successfully receiving the entire file and closing the connection, the server must perform two actions:
+
+    Calculate the MD5 checksum of the received file.
+    Print the result to stdout in the following exact format:
+
+MD5: <32-character_lowercase_md5_hash>
+
+Linux
+Step1: Install the library
+
+    In your terminal, run the following command to update your package lists and install the required package (libssl-dev):
+
+    sudo apt update && sudo apt install libssl-dev
+
+Step 2: Compile Your Code Correctly
+
+Once the library is installed, you can compile your code. You do not need the special -I and -L flags that were required for macOS.
+
+    Use this simple command template to compile your program. Replace your_program.c and -o your_program with your actual filenames.
+
+    gcc your_program.c -o your_program -lcrypto
+
+MacOS
+Step 1: Install the OpenSSL Library
+
+Now, use Homebrew to install the OpenSSL library. It’s a simple, one-line command.
+
+    In your Terminal, run:
+
+    brew install openssl
+
+Step 2: Compile Your Code Correctly
+
+Because Homebrew installs OpenSSL in a special location, you can’t just use a simple gcc command. You must include special flags to tell the compiler where to find the OpenSSL files.
+
+    Use this specific command template to compile your program. Replace your_program.c and -o your_program with your actual filenames.
+
+    gcc your_program.c -o your_program -I$(brew --prefix openssl)/include -L$(brew --prefix openssl)/lib -lcrypto
+
+3.4 Simulating Packet Loss for Testing [5]
+
+This requirement applies to both modes. The receiver must programmatically drop incoming data packets based on the optional loss_rate command-line argument to test retransmission logic.
+4. Verbose Logging for Evaluation [10]
+
+To allow the evaluator to verify the internal mechanics of your protocol, you must implement a verbose logging mode that writes metadata about key events, prefixed with a high-precision timestamp, to a dedicated log file.
+
+    Activation: The logging mode must be activated by setting an environment variable RUDP_LOG=1. If this variable is not set, no log file should be created or written to.
+    Log File Naming: The log file must be named according to the program’s role:
+    Server: server_log.txt
+    Client: client_log.txt
+    Log Line Format: Each line in the log file must start with a timestamp in [YYYY-MM-DD HH:MM:SS.microseconds] format, followed by the [LOG] prefix and the event descriptiion.
+
+Implementation Note:
+
+To get microsecond-level precision for your timestamps, you cannot use the standard time() function. You should use gettimeofday() from <sys/time.h>.
+
+
+#include <stdio.h>
+#include <sys/time.h>
+#include <time.h>
+
+// Inside your logging function
+
+char time_buffer[30];
+struct timeval tv;
+time_t curtime;
+
+gettimeofday(&tv, NULL);
+curtime = tv.tv_sec;
+
+// Format the time part
+strftime(time_buffer, 30, "%Y-%m-%d %H:%M:%S", localtime(&curtime));
+
+// Add microseconds and print to the log file
+fprintf(log_file, "[%s.%06ld] [LOG] Your message here\n", time_buffer, tv.tv_usec);
+
+Required Log Events:
+
+Your implementation must write a timestamped log message to the designated log file for each of the following events when logging is active:
+
+    Connection Handshake:
+
+    [timestamp] [LOG] SND SYN SEQ=<num>
+
+    [timestamp] [LOG] RCV SYN SEQ=<num>
+
+    [timestamp] [LOG] SND SYN-ACK SEQ=<num> ACK=<num>
+
+    [timestamp] [LOG] RCV ACK FOR SYN
+
+    Data Transmission:
+
+    [timestamp] [LOG] SND DATA SEQ=<num> LEN=<bytes>
+
+    [timestamp] [LOG] RCV DATA SEQ=<num> LEN=<bytes>
+
+    Acknowledgments:
+
+    [timestamp] [LOG] SND ACK=<num> WIN=<window_size>
+
+    [timestamp] [LOG] RCV ACK=<num>
+
+    Retransmission:
+
+    [timestamp] [LOG] TIMEOUT SEQ=<num>
+
+    [timestamp] [LOG] RETX DATA SEQ=<num> LEN=<bytes>
+
+    Flow Control:
+
+    [timestamp] [LOG] FLOW WIN UPDATE=<new_window_size>
+
+    Simulated Packet Loss:
+
+    [timestamp] [LOG] DROP DATA SEQ=<num>
+
+Example Log File Content (server_log.txt)
+
+Here is a sample of what we expect to see inside the server_log.txt file. The program’s standard output (stdout) should still only contain the final MD5: line.
+
+
+[2025-08-03 17:38:15.123456] [LOG] RCV SYN SEQ=100
+
+[2025-08-03 17:38:15.123589] [LOG] SND SYN-ACK SEQ=5000 ACK=101
+
+[2025-08-03 17:38:15.124821] [LOG] RCV ACK FOR SYN
+
+[2025-08-03 17:38:15.125111] [LOG] RCV DATA SEQ=101 LEN=1024
+
+[2025-08-03 17:38:15.125185] [LOG] SND ACK=1125 WIN=8192
+
+[2025-08-03 17:38:15.626234] [LOG] TIMEOUT SEQ=1125
+
+[2025-08-03 17:38:15.626301] [LOG] RETX DATA SEQ=1125 LEN=1024
+
+[2025-08-03 17:38:15.628991] [LOG] RCV ACK=2149
+
+[2025-08-03 17:38:16.010101] [LOG] RCV FIN SEQ=4197
+
+[2025--08-03 17:38:16.010182] [LOG] SND ACK FOR FIN
+
+[2025-08-03 17:38:16.010250] [LOG] SND FIN SEQ=8500
+
+[2025-08-03 17:38:16.011500] [LOG] RCV ACK=8501
+
