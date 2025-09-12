@@ -57,7 +57,6 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
 
     sendto(sfd, &fin_hdr, sizeof(fin_hdr), 0, (struct sockaddr *)serv, serv_len);
     log_event("SND FIN SEQ=%u", fin_hdr.seq_num);
-    ////////////////////////////////////////////
     printf("Client -> Server: Sent FIN (SEQ=%u)\n", fin_hdr.seq_num);
 
     // Wait for ACK
@@ -83,7 +82,6 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
             if (n >= sizeof(hdr) && (hdr.flags & SHAM_ACK) && hdr.ack_num == fin_hdr.seq_num + 1)
             {
                 log_event("RCV ACK FOR FIN");
-                ///////////////////////////////
                 printf("Server -> Client: Received ACK for FIN\n");
                 break;
             }
@@ -110,7 +108,6 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
             if (n >= sizeof(hdr) && (hdr.flags & SHAM_FIN))
             {
                 log_event("RCV FIN SEQ=%u", hdr.seq_num);
-                //////////////////////////
                 printf("Server -> Client: Received FIN (SEQ=%u)\n", hdr.seq_num);
 
                 struct sham_header final_ack = {
@@ -120,7 +117,6 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
                     .window_size = SHAM_DEFAULT_WINDOW};
                 sendto(sfd, &final_ack, sizeof(final_ack), 0, (struct sockaddr *)serv, serv_len);
                 log_event("SND ACK FOR FIN");
-                ///////////////////////////////
                 printf("Client -> Server: Sent final ACK (ACK=%u)\n", hdr.seq_num + 1);
                 return;
             }
@@ -194,7 +190,6 @@ int main(int argc, char *argv[])
 
     sendto(sfd, &sh_syn, sizeof(sh_syn), 0, (struct sockaddr *)&serv, serv_len);
     log_event("SND SYN SEQ=%u", cli_iss);
-    /////////////////////////////////////////////
     printf("Client -> Server: Sent SYN (SEQ=%u)\n", cli_iss);
 
     struct sham_header hdr;
@@ -206,7 +201,6 @@ int main(int argc, char *argv[])
             if (hdr.ack_num == cli_iss + 1)
             {
                 log_event("RCV SYN-ACK SEQ=%u ACK=%u", hdr.seq_num, hdr.ack_num);
-                /////////////////////////////////////////////////////////////////
                 printf("Server -> Client: Received SYN-ACK (SEQ=%u, ACK=%u)\n", hdr.seq_num, hdr.ack_num);
                 serv_iss = hdr.seq_num;
                 break;
@@ -221,12 +215,11 @@ int main(int argc, char *argv[])
         .window_size = SHAM_DEFAULT_WINDOW};
     sendto(sfd, &sh_ack, sizeof(sh_ack), 0, (struct sockaddr *)&serv, serv_len);
     log_event("SND ACK FOR SYN");
-    //////////////////////////////////////////////////
     printf("Client -> Server: Sent ACK (ACK=%u)\n", serv_iss + 1);
 
     if (!chat_mode)
     {
-        ////////////////////////////////////////////////
+        // File transfer mode code (keeping original)
         struct
         {
             struct sham_header hdr;
@@ -240,7 +233,7 @@ int main(int argc, char *argv[])
 
         sendto(sfd, &namepkt, sizeof(namepkt), 0, (struct sockaddr *)&serv, serv_len);
         log_event("SND FILENAME=%s", argv[4]);
-        /////////////////////////////////////////////////
+
         // === FILE TRANSFER MODE ===
         FILE *fin = fopen(argv[3], "rb");
         if (!fin)
@@ -369,12 +362,12 @@ int main(int argc, char *argv[])
     }
     else
     {
-        // === CHAT MODE ===
+        // === FIXED CHAT MODE ===
         printf("Chat mode started. Type '/quit' to exit.\n");
+        // printf("Client> ");
         fflush(stdout);
 
-        set_nonblocking(0); // Make stdin non-blocking
-
+        // DON'T set stdin to non-blocking - this causes issues
         char input_buffer[1024];
         int should_quit = 0;
 
@@ -382,8 +375,8 @@ int main(int argc, char *argv[])
         {
             fd_set fds;
             FD_ZERO(&fds);
-            FD_SET(0, &fds);
-            FD_SET(sfd, &fds);
+            FD_SET(0, &fds);      // stdin
+            FD_SET(sfd, &fds);    // socket
             int maxfd = sfd;
 
             struct timeval timeout = {1, 0}; // 1 second timeout
@@ -397,27 +390,54 @@ int main(int argc, char *argv[])
                 break;
             }
 
-            // Handle user input
+            // Handle user input from stdin
             if (FD_ISSET(0, &fds))
             {
-                if (fgets(input_buffer, sizeof(input_buffer), stdin))
+                if (fgets(input_buffer, sizeof(input_buffer), stdin) != NULL)
                 {
+                    // Check for /quit command
                     if (strncmp(input_buffer, "/quit", 5) == 0)
                     {
+                        printf("Initiating disconnect...\n");
                         should_quit = 1;
                         do_four_way_close_client(sfd, &serv, serv_len, my_seq);
                         break;
                     }
 
-                    // Send chat message (simulate packet loss)
+                    // Send chat message with proper header (simulate packet loss)
                     if (!should_drop(loss_rate))
                     {
-                        sendto(sfd, input_buffer, strlen(input_buffer), 0, (struct sockaddr *)&serv, serv_len);
+                        struct sham_header data_hdr = {
+                            .seq_num = 0,
+                            .ack_num = 0,
+                            .flags = 0, // zero = regular data packet
+                            .window_size = SHAM_DEFAULT_WINDOW};
+
+                        struct msghdr msg;
+                        struct iovec iov[2];
+                        iov[0].iov_base = &data_hdr;
+                        iov[0].iov_len = sizeof(data_hdr);
+                        iov[1].iov_base = input_buffer;
+                        iov[1].iov_len = strlen(input_buffer);
+
+                        memset(&msg, 0, sizeof(msg));
+                        msg.msg_name = (struct sockaddr *)&serv;
+                        msg.msg_namelen = serv_len;
+                        msg.msg_iov = iov;
+                        msg.msg_iovlen = 2;
+
+                        sendmsg(sfd, &msg, 0);
                     }
+                    
+                    // Print prompt for next input
+                    // printf("Client> ");
+                    fflush(stdout);
                 }
                 else
                 {
-                    // EOF on stdin
+                    // EOF on stdin (Ctrl+D)
+                    printf("\nDisconnecting...\n");
+                    do_four_way_close_client(sfd, &serv, serv_len, my_seq);
                     break;
                 }
             }
@@ -431,13 +451,14 @@ int main(int argc, char *argv[])
                 if (n > 0)
                 {
                     // Check if it's a control packet
-                    if (n >= sizeof(struct sham_header))
+                    if (n >= (ssize_t)sizeof(struct sham_header))
                     {
                         struct sham_header *ctrl_hdr = (struct sham_header *)net_buffer;
 
                         if (ctrl_hdr->flags & SHAM_FIN)
                         {
                             log_event("RCV FIN SEQ=%u", ctrl_hdr->seq_num);
+                            printf("\nServer initiated disconnect.\n");
 
                             // Send ACK for FIN
                             struct sham_header ack_fin = {
@@ -487,25 +508,34 @@ int main(int argc, char *argv[])
                             should_quit = 1;
                             break;
                         }
-
-                        // Skip control packets, only show chat data
-                        if (!(ctrl_hdr->flags & (SHAM_SYN | SHAM_ACK | SHAM_FIN)))
+                        else if ((ctrl_hdr->flags & (SHAM_SYN | SHAM_ACK | SHAM_FIN | SHAM_FILENAME)) == 0)
                         {
-                            net_buffer[n] = '\0';
-                            printf("%s", net_buffer);
-                            fflush(stdout);
+                            // This is a data packet with a sham_header prefix
+                            char *payload = net_buffer + sizeof(struct sham_header);
+                            ssize_t payload_len = n - sizeof(struct sham_header);
+
+                            if (payload_len > 0)
+                            {
+                                // printf("\nServer> ");
+                                fwrite(payload, 1, payload_len, stdout);
+                                // printf("Client> ");
+                                fflush(stdout);
+                            }
                         }
                     }
                     else
                     {
-                        // Regular chat message
+                        // Regular chat message (fallback)
                         net_buffer[n] = '\0';
-                        printf("%s", net_buffer);
+                        printf("\n%s", net_buffer);
+                        // printf("Client> ");
                         fflush(stdout);
                     }
                 }
             }
         }
+        
+        printf("Chat session ended.\n");
     }
 
     close_log();
