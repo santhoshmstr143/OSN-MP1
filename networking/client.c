@@ -46,7 +46,7 @@ static void set_nonblocking(int fd)
     int flags = fcntl(fd, F_GETFL, 0);
     fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 }
-
+// ############## LLM Generated Code Begins ##############
 static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_t serv_len, uint32_t my_seq)
 {
     struct sham_header fin_hdr = {
@@ -66,14 +66,14 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
 
     while (1)
     {
-        struct timeval now, timeout = {0, 100000}; // 100ms timeout
+        struct timeval now, timeout = {0, 100000}; 
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(sfd, &rfds);
 
         gettimeofday(&now, NULL);
         if ((now.tv_sec - timeout_start.tv_sec) > 5)
-            break; // 5 second overall timeout
+            break; 
 
         int r = select(sfd + 1, &rfds, NULL, NULL, &timeout);
         if (r > 0 && FD_ISSET(sfd, &rfds))
@@ -88,18 +88,18 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
         }
     }
 
-    // Wait for server's FIN
+    
     gettimeofday(&timeout_start, NULL);
     while (1)
     {
-        struct timeval now, timeout = {0, 100000}; // 100ms timeout
+        struct timeval now, timeout = {0, 100000}; 
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(sfd, &rfds);
 
         gettimeofday(&now, NULL);
         if ((now.tv_sec - timeout_start.tv_sec) > 5)
-            break; // 5 second overall timeout
+            break; 
 
         int r = select(sfd + 1, &rfds, NULL, NULL, &timeout);
         if (r > 0 && FD_ISSET(sfd, &rfds))
@@ -123,7 +123,7 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
         }
     }
 }
-
+// ############## LLM Generated Code Ends ################
 int main(int argc, char *argv[])
 {
     if (argc < 4)
@@ -179,9 +179,9 @@ int main(int argc, char *argv[])
 
     uint32_t cli_iss = (uint32_t)rand();
     uint32_t serv_iss = 0;
-    uint32_t my_seq = cli_iss + 1; // Track our sequence number
+    uint32_t my_seq = cli_iss + 1; 
 
-    // === THREE-WAY HANDSHAKE ===
+    // // ############## LLM Generated Code Begins ##############
     struct sham_header sh_syn = {
         .seq_num = cli_iss,
         .ack_num = 0,
@@ -206,7 +206,7 @@ int main(int argc, char *argv[])
                 break;
             }
         }
-    }
+    }// ############## LLM Generated Code Ends ################
 
     struct sham_header sh_ack = {
         .seq_num = cli_iss + 1,
@@ -219,7 +219,6 @@ int main(int argc, char *argv[])
 
     if (!chat_mode)
     {
-        // File transfer mode code (keeping original)
         struct
         {
             struct sham_header hdr;
@@ -234,7 +233,7 @@ int main(int argc, char *argv[])
         sendto(sfd, &namepkt, sizeof(namepkt), 0, (struct sockaddr *)&serv, serv_len);
         log_event("SND FILENAME=%s", argv[4]);
 
-        // === FILE TRANSFER MODE ===
+        
         FILE *fin = fopen(argv[3], "rb");
         if (!fin)
         {
@@ -271,7 +270,7 @@ int main(int argc, char *argv[])
 
         while (!all_acked)
         {
-            // Send packets
+            
             for (int i = base; i < pkt_count && i - base < wnd; i++)
             {
                 if (!pkts[i].sent || (pkts[i].sent && !pkts[i].acked && is_timeout(pkts[i].sent_time)))
@@ -318,7 +317,7 @@ int main(int argc, char *argv[])
                 }
             }
 
-            // Wait for ACK
+            
             struct timeval timeout = {0, 100000};
             fd_set rfds;
             FD_ZERO(&rfds);
@@ -356,18 +355,17 @@ int main(int argc, char *argv[])
             }
         }
 
-        // Four-way close for file transfer
+        
         my_seq = seq_base + pkt_count * SHAM_DATA_MAXLEN;
         do_four_way_close_client(sfd, &serv, serv_len, my_seq);
     }
     else
     {
-        // === FIXED CHAT MODE ===
+        // ############## LLM Generated Code Begins ##############
         printf("Chat mode started. Type '/quit' to exit.\n");
-        // printf("Client> ");
         fflush(stdout);
 
-        // DON'T set stdin to non-blocking - this causes issues
+        
         char input_buffer[1024];
         int should_quit = 0;
 
@@ -375,11 +373,11 @@ int main(int argc, char *argv[])
         {
             fd_set fds;
             FD_ZERO(&fds);
-            FD_SET(0, &fds);      // stdin
-            FD_SET(sfd, &fds);    // socket
+            FD_SET(0, &fds);      
+            FD_SET(sfd, &fds);    
             int maxfd = sfd;
 
-            struct timeval timeout = {1, 0}; // 1 second timeout
+            struct timeval timeout = {1, 0}; 
             int r = select(maxfd + 1, &fds, NULL, NULL, &timeout);
 
             if (r < 0)
@@ -390,12 +388,11 @@ int main(int argc, char *argv[])
                 break;
             }
 
-            // Handle user input from stdin
+            
             if (FD_ISSET(0, &fds))
             {
                 if (fgets(input_buffer, sizeof(input_buffer), stdin) != NULL)
                 {
-                    // Check for /quit command
                     if (strncmp(input_buffer, "/quit", 5) == 0)
                     {
                         printf("Initiating disconnect...\n");
@@ -403,14 +400,12 @@ int main(int argc, char *argv[])
                         do_four_way_close_client(sfd, &serv, serv_len, my_seq);
                         break;
                     }
-
-                    // Send chat message with proper header (simulate packet loss)
                     if (!should_drop(loss_rate))
                     {
                         struct sham_header data_hdr = {
                             .seq_num = 0,
                             .ack_num = 0,
-                            .flags = 0, // zero = regular data packet
+                            .flags = 0, 
                             .window_size = SHAM_DEFAULT_WINDOW};
 
                         struct msghdr msg;
@@ -428,21 +423,16 @@ int main(int argc, char *argv[])
 
                         sendmsg(sfd, &msg, 0);
                     }
-                    
-                    // Print prompt for next input
-                    // printf("Client> ");
                     fflush(stdout);
                 }
                 else
                 {
-                    // EOF on stdin (Ctrl+D)
                     printf("\nDisconnecting...\n");
                     do_four_way_close_client(sfd, &serv, serv_len, my_seq);
                     break;
                 }
             }
 
-            // Handle network input
             if (FD_ISSET(sfd, &fds))
             {
                 char net_buffer[1100];
@@ -450,7 +440,6 @@ int main(int argc, char *argv[])
 
                 if (n > 0)
                 {
-                    // Check if it's a control packet
                     if (n >= (ssize_t)sizeof(struct sham_header))
                     {
                         struct sham_header *ctrl_hdr = (struct sham_header *)net_buffer;
@@ -459,8 +448,6 @@ int main(int argc, char *argv[])
                         {
                             log_event("RCV FIN SEQ=%u", ctrl_hdr->seq_num);
                             printf("\nServer initiated disconnect.\n");
-
-                            // Send ACK for FIN
                             struct sham_header ack_fin = {
                                 .seq_num = my_seq,
                                 .ack_num = ctrl_hdr->seq_num + 1,
@@ -469,7 +456,7 @@ int main(int argc, char *argv[])
                             sendto(sfd, &ack_fin, sizeof(ack_fin), 0, (struct sockaddr *)&serv, serv_len);
                             log_event("SND ACK FOR FIN");
 
-                            // Send our FIN
+                            
                             struct sham_header our_fin = {
                                 .seq_num = my_seq + 1,
                                 .ack_num = 0,
@@ -478,7 +465,6 @@ int main(int argc, char *argv[])
                             sendto(sfd, &our_fin, sizeof(our_fin), 0, (struct sockaddr *)&serv, serv_len);
                             log_event("SND FIN SEQ=%u", our_fin.seq_num);
 
-                            // Wait for final ACK
                             struct timeval wait_start;
                             gettimeofday(&wait_start, NULL);
                             while (1)
@@ -510,31 +496,26 @@ int main(int argc, char *argv[])
                         }
                         else if ((ctrl_hdr->flags & (SHAM_SYN | SHAM_ACK | SHAM_FIN | SHAM_FILENAME)) == 0)
                         {
-                            // This is a data packet with a sham_header prefix
                             char *payload = net_buffer + sizeof(struct sham_header);
                             ssize_t payload_len = n - sizeof(struct sham_header);
 
                             if (payload_len > 0)
                             {
-                                // printf("\nServer> ");
                                 fwrite(payload, 1, payload_len, stdout);
-                                // printf("Client> ");
                                 fflush(stdout);
                             }
                         }
                     }
                     else
                     {
-                        // Regular chat message (fallback)
                         net_buffer[n] = '\0';
                         printf("\n%s", net_buffer);
-                        // printf("Client> ");
                         fflush(stdout);
                     }
                 }
             }
         }
-        
+        // ############## LLM Generated Code Ends ################
         printf("Chat session ended.\n");
     }
 

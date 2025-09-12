@@ -13,11 +13,11 @@ typedef enum
     TOKEN_NAME,
     TOKEN_PIPE,
     TOKEN_AMPERSAND,
-    TOKEN_AND,            
-    TOKEN_SEMICOLON,       
-    TOKEN_INPUT_REDIRECT, 
+    TOKEN_AND,
+    TOKEN_SEMICOLON,
+    TOKEN_INPUT_REDIRECT,
     TOKEN_OUTPUT_REDIRECT,
-    TOKEN_APPEND_REDIRECT, 
+    TOKEN_APPEND_REDIRECT,
     TOKEN_END,
     TOKEN_INVALID
 } token_type_t;
@@ -49,6 +49,7 @@ static int is_name_char(char c)
     return c != '\0' && c != '&' && c != '>' && c != '<' && c != ';' &&
            c != '|' && !isspace((unsigned char)c);
 }
+// ############## LLM Generated Code Begins ##############
 
 int tokenize_input(const char *input, parser_state_t *parser)
 {
@@ -132,7 +133,6 @@ int tokenize_input(const char *input, parser_state_t *parser)
     parser->token_count++;
     return 0;
 }
-
 static token_t *current_token(parser_state_t *parser)
 {
     if (parser->current_token >= parser->token_count)
@@ -192,6 +192,7 @@ int parse_atomic(parser_state_t *parser)
     return 0;
 }
 
+// ############## LLM Generated Code Ends ################
 int parse_cmd_group(parser_state_t *parser)
 {
     if (parse_atomic(parser) != 0)

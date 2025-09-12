@@ -31,7 +31,7 @@ int tokenize_input_to_argv(char *input, char *argv[], int max_args)
 }
 
 void run_shell_command(char *cmd, const char *home_dir);
-
+// ############## LLM Generated Code Begins ##############
 void run_shell_command(char *cmd, const char *home_dir)
 {
     char input_copy[MAX_CMD_LEN];
@@ -115,6 +115,23 @@ void run_shell_command(char *cmd, const char *home_dir)
         }
     }
 
+    int has_pipe = 0;
+    for (int i = 0; argv[i]; ++i)
+    {
+        if (strcmp(argv[i], "|") == 0)
+        {
+            has_pipe = 1;
+            break;
+        }
+    }
+
+    if (has_pipe && strcmp(argv[0], "reveal") == 0)
+    {
+        execute_reveal_in_pipeline(argc, argv, home_dir, input_file, output_file, append);
+        intrinsics_log_store_command(cmd);
+        return;
+    }
+
     if (strcmp(argv[0], "hop") == 0)
     {
         hop_command(argc, argv, home_dir);
@@ -124,46 +141,55 @@ void run_shell_command(char *cmd, const char *home_dir)
 
     if (strcmp(argv[0], "reveal") == 0)
     {
-        pid_t pid = fork();
-        if (pid == 0)
+        int saved_stdin = -1, saved_stdout = -1;
+
+        if (input_file)
         {
-            if (input_file)
+            int fd = open(input_file, O_RDONLY);
+            if (fd < 0)
             {
-                int fd = open(input_file, O_RDONLY);
-                if (fd < 0)
-                {
-                    printf("No such file or directory\n");
-                    _exit(1);
-                }
-                dup2(fd, STDIN_FILENO);
-                close(fd);
+                printf("No such file or directory\n");
+                return;
             }
-            if (output_file)
+            saved_stdin = dup(STDIN_FILENO);
+            dup2(fd, STDIN_FILENO);
+            close(fd);
+        }
+
+        if (output_file)
+        {
+            int flags = O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC);
+            int fd = open(output_file, flags, 0666);
+            if (fd < 0)
             {
-                int flags = O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC);
-                int fd = open(output_file, flags, 0666);
-                if (fd < 0)
+                printf("Unable to create file for writing\n");
+                if (saved_stdin >= 0)
                 {
-                    printf("Unable to create file for writing\n");
-                    _exit(1);
+                    dup2(saved_stdin, STDIN_FILENO);
+                    close(saved_stdin);
                 }
-                dup2(fd, STDOUT_FILENO);
-                close(fd);
+                return;
             }
-            reveal_command(argc, argv, home_dir);
-            fflush(stdout);
-            _exit(0);
+            saved_stdout = dup(STDOUT_FILENO);
+            dup2(fd, STDOUT_FILENO);
+            close(fd);
         }
-        else if (pid > 0)
+
+        reveal_command(argc, argv, home_dir);
+        fflush(stdout);
+
+        if (saved_stdin >= 0)
         {
-            int status;
-            waitpid(pid, &status, 0);
-            intrinsics_log_store_command(cmd);
+            dup2(saved_stdin, STDIN_FILENO);
+            close(saved_stdin);
         }
-        else
+        if (saved_stdout >= 0)
         {
-            perror("fork failed");
+            dup2(saved_stdout, STDOUT_FILENO);
+            close(saved_stdout);
         }
+
+        intrinsics_log_store_command(cmd);
         return;
     }
 
@@ -178,32 +204,60 @@ void run_shell_command(char *cmd, const char *home_dir)
         check_bg_jobs();
         for (int i = 0; i < bg_job_count; ++i)
             for (int j = i + 1; j < bg_job_count; ++j)
-                if (strcmp(bg_jobs[i].command_line, bg_jobs[j].command_line) > 0)
+            {
+                char cmd1[256], cmd2[256];
+                sscanf(bg_jobs[i].command_line, "%255s", cmd1);
+                sscanf(bg_jobs[j].command_line, "%255s", cmd2);
+
+                if (strcmp(cmd1, cmd2) > 0)
                 {
                     bg_job tmp = bg_jobs[i];
                     bg_jobs[i] = bg_jobs[j];
                     bg_jobs[j] = tmp;
                 }
+            }
         for (int i = 0; i < bg_job_count; ++i)
             printf("[%d] : %s - %s\n", (int)bg_jobs[i].pid, bg_jobs[i].command_line, bg_jobs[i].state);
         return;
     }
 
-    if (strcmp(argv[0], "ping") == 0 && argc == 3)
+    if (strcmp(argv[0], "ping") == 0)
     {
-        pid_t pid = (pid_t)atoi(argv[1]);
-        int sig = atoi(argv[2]);
+        if (argc != 3)
+        {
+            printf("Invalid syntax!\n");
+            return;
+        }
+
+        char *endptr;
+        long pid_val = strtol(argv[1], &endptr, 10);
+        if (*endptr != '\0' || pid_val <= 0)
+        {
+            printf("Invalid syntax!\n");
+            return;
+        }
+
+        long sig_val = strtol(argv[2], &endptr, 10);
+        if (*endptr != '\0')
+        {
+            printf("Invalid syntax!\n");
+            return;
+        }
+
+        pid_t pid = (pid_t)pid_val;
+        int sig = (int)sig_val;
+
         if (kill(pid, 0) < 0)
         {
-            printf("No such process or thread\n");
+            printf("No such process found\n");
             return;
         }
         if (kill(pid, sig % 32) < 0)
         {
-            perror("kill failed");
+            printf("No such process found\n");
             return;
         }
-        printf("Sent signal %d to process %d\n", sig, (int)pid);
+        printf("Sent signal %d to process with pid %d\n", sig, (int)pid);
         return;
     }
 
@@ -229,10 +283,11 @@ void run_shell_command(char *cmd, const char *home_dir)
 
         if (WIFSTOPPED(status))
         {
-            printf("\nStopped %s\n", cmd);
+            char cmd_name[256];
+            sscanf(cmd, "%255s", cmd_name);
+            printf("\n[%d] Stopped %s\n", next_job_number, cmd_name);
             fflush(stdout);
             bg_job_add(fg_pid, cmd, "Stopped");
-            // Regain shell terminal control after the job stops
             if (tcsetpgrp(STDIN_FILENO, getpgrp()) < 0)
             {
                 perror("tcsetpgrp");
@@ -302,10 +357,11 @@ void run_shell_command(char *cmd, const char *home_dir)
             waitpid(child_pid, &status, WUNTRACED);
             if (WIFSTOPPED(status))
             {
-                printf("\nStopped %s\n", cmd);
+                char cmd_name[256];
+                sscanf(cmd, "%255s", cmd_name);
+                printf("\n[%d] Stopped %s\n", next_job_number, cmd_name);
                 fflush(stdout);
                 bg_job_add(child_pid, cmd, "Stopped");
-                // Regain shell terminal control after the job stops
                 if (tcsetpgrp(STDIN_FILENO, getpgrp()) < 0)
                 {
                     perror("tcsetpgrp");
@@ -317,11 +373,11 @@ void run_shell_command(char *cmd, const char *home_dir)
     }
     else
     {
-        // execute_multi_command_pipeline(cmd_ptrs, command_count);
         execute_multi_command_pipeline(cmd_ptrs, command_count, input_file, output_file, append);
         intrinsics_log_store_command(cmd);
     }
 }
+// ############## LLM Generated Code Ends ################
 
 int main(void)
 {
@@ -340,6 +396,7 @@ int main(void)
         exit(EXIT_FAILURE);
     }
 
+    set_shell_home_dir(home_dir);
     install_signal_handlers();
 
     while (1)

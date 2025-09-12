@@ -80,14 +80,14 @@ static void do_four_way_close_server(int sfd, struct sockaddr_in *cli, socklen_t
 
     while (1)
     {
-        struct timeval now, timeout = {0, 100000}; // 100ms timeout
+        struct timeval now, timeout = {0, 100000}; 
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(sfd, &rfds);
 
         gettimeofday(&now, NULL);
         if ((now.tv_sec - timeout_start.tv_sec) > 5)
-            break; // 5 second overall timeout
+            break; 
 
         int r = select(sfd + 1, &rfds, NULL, NULL, &timeout);
         if (r > 0 && FD_ISSET(sfd, &rfds))
@@ -101,18 +101,18 @@ static void do_four_way_close_server(int sfd, struct sockaddr_in *cli, socklen_t
         }
     }
 
-    // Wait for client's FIN
+    
     gettimeofday(&timeout_start, NULL);
     while (1)
     {
-        struct timeval now, timeout = {0, 100000}; // 100ms timeout
+        struct timeval now, timeout = {0, 100000}; 
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(sfd, &rfds);
 
         gettimeofday(&now, NULL);
         if ((now.tv_sec - timeout_start.tv_sec) > 5)
-            break; // 5 second overall timeout
+            break; 
 
         int r = select(sfd + 1, &rfds, NULL, NULL, &timeout);
         if (r > 0 && FD_ISSET(sfd, &rfds))
@@ -193,7 +193,7 @@ int main(int argc, char *argv[])
     }
     fflush(stdout);
 
-    // === THREE-WAY HANDSHAKE ===
+
     struct sham_header hdr;
     memset(&cli, 0, sizeof(cli));
 
@@ -210,7 +210,7 @@ int main(int argc, char *argv[])
 
     uint32_t cli_iss = hdr.seq_num;
     uint32_t serv_iss = (uint32_t)rand();
-    uint32_t my_seq = serv_iss + 1; // Track our sequence number
+    uint32_t my_seq = serv_iss + 1; 
 
     struct sham_header synack = {
         .seq_num = serv_iss,
@@ -234,11 +234,10 @@ int main(int argc, char *argv[])
 
     if (!chat_mode)
     {
-        // === FILE TRANSFER MODE ===
         printf("Connection established. Receiving file...\n");
         fflush(stdout);
 
-        char outfilename[256] = "recv_file.tmp"; // default
+        char outfilename[256] = "recv_file.tmp"; 
         int got_name = 0;
 
         while (!got_name)
@@ -348,7 +347,6 @@ int main(int argc, char *argv[])
                     fwrite(data, 1, dlen, fout);
                     expected_seq += dlen;
 
-                    // Check buffered packets
                     int found = 1;
                     while (found)
                     {
@@ -368,7 +366,6 @@ int main(int argc, char *argv[])
                 }
                 else if (ph->seq_num > expected_seq)
                 {
-                    // Buffer out-of-order packet
                     for (int i = 0; i < 100; i++)
                     {
                         if (!buffers[i].used)
@@ -398,12 +395,9 @@ int main(int argc, char *argv[])
     }
     else
     {
-        // === FIXED CHAT MODE ===
         printf("Client connected. Chat started.\n");
-        // printf("Server> ");
         fflush(stdout);
 
-        // DON'T set stdin to non-blocking - this causes issues
         char input_buffer[1024];
         int should_quit = 0;
 
@@ -411,11 +405,11 @@ int main(int argc, char *argv[])
         {
             fd_set fds;
             FD_ZERO(&fds);
-            FD_SET(0, &fds);      // stdin
-            FD_SET(sfd, &fds);    // socket
+            FD_SET(0, &fds);     
+            FD_SET(sfd, &fds);    
             int maxfd = sfd;
 
-            struct timeval timeout = {1, 0}; // 1 second timeout
+            struct timeval timeout = {1, 0}; 
             int r = select(maxfd + 1, &fds, NULL, NULL, &timeout);
 
             if (r < 0)
@@ -426,12 +420,11 @@ int main(int argc, char *argv[])
                 break;
             }
 
-            // Handle user input from stdin
+            
             if (FD_ISSET(0, &fds))
             {
                 if (fgets(input_buffer, sizeof(input_buffer), stdin) != NULL)
                 {
-                    // Check for /quit command
                     if (strncmp(input_buffer, "/quit", 5) == 0)
                     {
                         printf("Initiating disconnect...\n");
@@ -440,13 +433,12 @@ int main(int argc, char *argv[])
                         break;
                     }
 
-                    // Send chat message with proper header (simulate packet loss)
                     if (!should_drop(loss_rate))
                     {
                         struct sham_header data_hdr = {
                             .seq_num = 0,
                             .ack_num = 0,
-                            .flags = 0, // zero = regular data packet
+                            .flags = 0, 
                             .window_size = SHAM_DEFAULT_WINDOW};
 
                         struct msghdr msg;
@@ -464,21 +456,17 @@ int main(int argc, char *argv[])
 
                         sendmsg(sfd, &msg, 0);
                     }
-                    
-                    // Print prompt for next input
-                    // printf("Server> ");
                     fflush(stdout);
                 }
                 else
                 {
-                    // Handle EOF on stdin (Ctrl+D)
                     printf("\nDisconnecting...\n");
                     do_four_way_close_server(sfd, &cli, cli_len, my_seq);
                     break;
                 }
             }
 
-            // Handle network input
+
             if (FD_ISSET(sfd, &fds))
             {
                 char net_buffer[1100];
@@ -486,7 +474,6 @@ int main(int argc, char *argv[])
 
                 if (n > 0)
                 {
-                    // Check if it's a control packet
                     if (n >= (ssize_t)sizeof(struct sham_header))
                     {
                         struct sham_header *ctrl_hdr = (struct sham_header *)net_buffer;
@@ -496,7 +483,6 @@ int main(int argc, char *argv[])
                             log_event("RCV FIN SEQ=%u", ctrl_hdr->seq_num);
                             printf("\nClient initiated disconnect.\n");
 
-                            // Send ACK for FIN
                             struct sham_header ack_fin = {
                                 .seq_num = my_seq,
                                 .ack_num = ctrl_hdr->seq_num + 1,
@@ -506,7 +492,7 @@ int main(int argc, char *argv[])
                             log_event("SND ACK FOR FIN");
                             printf("Server -> Client: Sent ACK for FIN\n");
 
-                            // Send our FIN
+                            
                             struct sham_header our_fin = {
                                 .seq_num = my_seq + 1,
                                 .ack_num = 0,
@@ -515,7 +501,7 @@ int main(int argc, char *argv[])
                             sendto(sfd, &our_fin, sizeof(our_fin), 0, (struct sockaddr *)&cli, cli_len);
                             log_event("SND FIN SEQ=%u", our_fin.seq_num);
 
-                            // Wait for final ACK
+                            
                             struct timeval wait_start;
                             gettimeofday(&wait_start, NULL);
                             while (1)
@@ -547,25 +533,20 @@ int main(int argc, char *argv[])
                         }
                         else if ((ctrl_hdr->flags & (SHAM_SYN | SHAM_ACK | SHAM_FIN | SHAM_FILENAME)) == 0)
                         {
-                            // This is a data packet with a sham_header prefix
                             char *payload = net_buffer + sizeof(struct sham_header);
                             ssize_t payload_len = n - sizeof(struct sham_header);
 
                             if (payload_len > 0)
                             {
-                                // printf("\nClient> ");
                                 fwrite(payload, 1, payload_len, stdout);
-                                // printf("Server> ");
                                 fflush(stdout);
                             }
                         }
                     }
                     else
                     {
-                        // Regular chat message (fallback)
                         net_buffer[n] = '\0';
                         printf("\n%s", net_buffer);
-                        // printf("Server> ");
                         fflush(stdout);
                     }
                 }

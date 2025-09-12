@@ -1,13 +1,14 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "executor.h"
+#include "intrinsics.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/wait.h>
-
+// ############## LLM Generated Code Begins ##############
 pid_t execute_external_command(char **argv, const char *input_file, const char *output_file, int append)
 {
     pid_t pid = fork();
@@ -40,7 +41,6 @@ pid_t execute_external_command(char **argv, const char *input_file, const char *
         setpgid(0, 0);
 
         execvp(argv[0], argv);
-        perror("execvp failed");
         printf("Command not found!\n");
         fflush(stdout);
         _exit(127);
@@ -56,7 +56,7 @@ pid_t execute_external_command(char **argv, const char *input_file, const char *
         return -1;
     }
 }
-
+// ############## LLM Generated Code Ends ################
 void execute_two_command_pipeline(char **argv1, char **argv2)
 {
     int pipefd[2];
@@ -74,7 +74,6 @@ void execute_two_command_pipeline(char **argv1, char **argv2)
         close(pipefd[1]);
         setpgid(0, 0);
         execvp(argv1[0], argv1);
-        perror("execvp producer failed");
         printf("Command not found!\n");
         _exit(127);
     }
@@ -92,7 +91,6 @@ void execute_two_command_pipeline(char **argv1, char **argv2)
         close(pipefd[0]);
         setpgid(0, 0);
         execvp(argv2[0], argv2);
-        perror("execvp consumer failed");
         printf("Command not found!\n");
         _exit(127);
     }
@@ -172,14 +170,103 @@ void execute_two_command_pipeline(char **argv1, char **argv2)
 //     }
 // }
 
+void execute_reveal_in_pipeline(int argc, char **argv, const char *home_dir,
+                                const char *input_file, const char *output_file, int append)
+{
+    char *reveal_argv[100];
+    int reveal_argc = 0;
+    int pipe_pos = -1;
 
+    for (int i = 0; i < argc; i++)
+    {
+        if (argv[i] && strcmp(argv[i], "|") == 0)
+        {
+            pipe_pos = i;
+            break;
+        }
+        if (argv[i] && argv[i][0] != '\0')
+        {
+            reveal_argv[reveal_argc++] = argv[i];
+        }
+    }
+    reveal_argv[reveal_argc] = NULL;
+    char **pipe_cmd = &argv[pipe_pos + 1];
+
+    int pipefd[2];
+    if (pipe(pipefd) == -1)
+    {
+        perror("pipe failed");
+        return;
+    }
+
+    pid_t pid1 = fork();
+    if (pid1 == 0)
+    {
+        close(pipefd[0]);
+
+        if (input_file)
+        {
+            int fd = open(input_file, O_RDONLY);
+            if (fd < 0)
+            {
+                perror("open input_file");
+                _exit(1);
+            }
+            dup2(fd, STDIN_FILENO);
+            close(fd);
+        }
+
+        dup2(pipefd[1], STDOUT_FILENO);
+        close(pipefd[1]);
+        setpgid(0, 0);
+
+        reveal_command(reveal_argc, reveal_argv, home_dir);
+        _exit(0);
+    }
+
+    pid_t pid2 = fork();
+    if (pid2 == 0)
+    {
+        close(pipefd[1]);
+        dup2(pipefd[0], STDIN_FILENO);
+        close(pipefd[0]);
+
+        if (output_file)
+        {
+            int flags = O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC);
+            int fd = open(output_file, flags, 0666);
+            if (fd < 0)
+            {
+                perror("open output_file");
+                _exit(1);
+            }
+            dup2(fd, STDOUT_FILENO);
+            close(fd);
+        }
+
+        setpgid(0, 0);
+        execvp(pipe_cmd[0], pipe_cmd);
+        printf("Command not found!\n");
+        _exit(127);
+    }
+
+    setpgid(pid1, pid1);
+    setpgid(pid2, pid2);
+
+    close(pipefd[0]);
+    close(pipefd[1]);
+
+    waitpid(pid1, NULL, 0);
+    waitpid(pid2, NULL, 0);
+}
+
+// ############## LLM Generated Code Begins ##############
 void execute_multi_command_pipeline(
     char ***commands,
     int count,
-    const char *input_file,   // redirection for first command, or NULL
-    const char *output_file,  // redirection for last command, or NULL
-    int append                // 1 if >>, 0 if >
-)
+    const char *input_file,
+    const char *output_file,
+    int append)
 {
     int pipefd[2];
     int fd_in = 0;
@@ -199,7 +286,6 @@ void execute_multi_command_pipeline(
         pid_t pid = fork();
         if (pid == 0)
         {
-            // Input redirection for first command
             if (i == 0 && input_file)
             {
                 int fd = open(input_file, O_RDONLY);
@@ -217,7 +303,6 @@ void execute_multi_command_pipeline(
                 close(fd_in);
             }
 
-            // Output redirection for last command
             if (i == count - 1 && output_file)
             {
                 int flags = O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC);
@@ -239,7 +324,6 @@ void execute_multi_command_pipeline(
 
             setpgid(0, 0);
             execvp(commands[i][0], commands[i]);
-            perror("execvp failed");
             printf("Command not found!\n");
             _exit(127);
         }
@@ -267,3 +351,4 @@ void execute_multi_command_pipeline(
         waitpid(pids[i], NULL, 0);
     }
 }
+// ############## LLM Generated Code Ends ################

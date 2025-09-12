@@ -59,11 +59,9 @@ int find_job_by_pid(pid_t pid)
     }
     return -1;
 }
-
+// ############## LLM Generated Code Begins ##############
 void check_bg_jobs(void)
 {
-    if (sigchld_received == 0)
-        return;
     sigchld_received = 0;
 
     int status;
@@ -82,17 +80,22 @@ void check_bg_jobs(void)
         }
         if (WIFEXITED(status))
         {
+            char cmd_name[256];
+            sscanf(bg_jobs[i].command_line, "%255s", cmd_name);
+
             if (WEXITSTATUS(status) == 0)
-                printf("%s with pid %d exited normally\n", bg_jobs[i].command_line, bg_jobs[i].pid);
+                printf("%s with pid %d exited normally\n", cmd_name, bg_jobs[i].pid);
             else
-                printf("%s with pid %d exited abnormally\n", bg_jobs[i].command_line, bg_jobs[i].pid);
+                printf("%s with pid %d exited abnormally\n", cmd_name, bg_jobs[i].pid);
             fflush(stdout);
             bg_job_remove(i);
             continue;
         }
         else if (WIFSIGNALED(status))
         {
-            printf("%s with pid %d exited abnormally\n", bg_jobs[i].command_line, bg_jobs[i].pid);
+            char cmd_name[256];
+            sscanf(bg_jobs[i].command_line, "%255s", cmd_name);
+            printf("%s with pid %d exited abnormally\n", cmd_name, bg_jobs[i].pid);
             fflush(stdout);
             bg_job_remove(i);
             continue;
@@ -113,3 +116,4 @@ void check_bg_jobs(void)
         }
     }
 }
+// ############## LLM Generated Code Ends ################
