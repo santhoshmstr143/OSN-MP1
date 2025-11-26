@@ -1,0 +1,54 @@
+{
+    "testcase": {
+        "section": "C.1",
+        "description": "Tests the execution of a simple, valid command (ls). The shell should not output 'Command not found!'.",
+        "cmds": [
+            {
+                "expect_exit": false,
+                "cmd": "ls",
+                "sequential_outputs": [],
+                "nonsequential_outputs": [
+                    {
+                        "text": "Command not found!",
+                        "is_re": false,
+                        "negative_match": true
+                    }
+                ],
+                "ignore_output": true,
+                "cwd_after": null
+            }
+        ],
+        "timeout": 2.0,
+        "strict_prompt": false,
+        "requires_test_folder": false
+    },
+    "events": [
+        {
+            "time": "2025-11-20T00:33:37.900804+05:30",
+            "type": "output",
+            "details": "[DEBUG SHELL START DIRECTORY]: /app"
+        },
+        {
+            "time": "2025-11-20T00:33:37.901337+05:30",
+            "type": "output",
+            "details": "<unknown@osntesting:~> "
+        },
+        {
+            "time": "2025-11-20T00:33:37.901594+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, cmd='ls', sequential_outputs=[], nonsequential_outputs=[Line(text='Command not found!', is_re=False, negative_match=True)], ignore_output=True, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-20T00:33:37.965239+05:30",
+            "type": "output",
+            "details": "shell.out  test"
+        },
+        {
+            "time": "2025-11-20T00:33:37.965397+05:30",
+            "type": "output",
+            "details": "<unknown@osntesting:~> "
+        }
+    ],
+    "raw_log": "##### START RAW OUTPUT #####\n[DEBUG SHELL START DIRECTORY]: /app\r\n<unknown@osntesting:~> ls\nshell.out  test\r\n<unknown@osntesting:~> ",
+    "py_log": "2025-11-20 00:33:36,366 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - INFO - Spawned child:\n    <pexpect.pty_spawn.spawn object at 0x78e816dd0380>\n    command: /usr/bin/docker\n    args: [b'/usr/bin/docker', b'run', b'--name', b'tester_af4b3f81b40d4d4a9883c3a22b1b0230', b'-i', b'-t', b'--rm', b'--init', b'-h', b'osntesting', b'-v', b'/tmp/tmpu8n8zncc:/app', b'-w', b'/app', b'shell_tester:latest', b'/app/shell.out']\n    buffer (last 100 chars): ''\n    before (last 100 chars): ''\n    after: None\n    match: None\n    match_index: None\n    exitstatus: None\n    flag_eof: False\n    pid: 202932\n    child_fd: 106\n    closed: False\n    timeout: 2.0\n    delimiter: <class 'pexpect.exceptions.EOF'>\n    logfile: <tester.FlexibleIO object at 0x78f0171919c0>\n    logfile_read: None\n    logfile_send: None\n    maxread: 2000\n    ignorecase: False\n    searchwindowsize: None\n    delaybeforesend: 0.05\n    delayafterclose: 0.1\n    delayafterterminate: 0.1\n2025-11-20 00:33:37,901 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:33:37.900804+05:30\",\n        \"type\": \"output\",\n        \"details\": \"[DEBUG SHELL START DIRECTORY]: /app\"\n    }\n2025-11-20 00:33:37,901 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:33:37.901337+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<unknown@osntesting:~> \"\n    }\n2025-11-20 00:33:37,901 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:33:37.901594+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, cmd='ls', sequential_outputs=[], nonsequential_outputs=[Line(text='Command not found!', is_re=False, negative_match=True)], ignore_output=True, cwd_after=None)\"\n    }\n2025-11-20 00:33:37,965 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:33:37.965239+05:30\",\n        \"type\": \"output\",\n        \"details\": \"shell.out  test\"\n    }\n2025-11-20 00:33:37,965 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:33:37.965397+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<unknown@osntesting:~> \"\n    }\n2025-11-20 00:33:38,761 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - WARNING - Failed to remove container tester_af4b3f81b40d4d4a9883c3a22b1b0230: 409 Client Error for http+docker://localhost/v1.51/containers/b69e1193d8470719879e40bdc67b2230027edbd490a31f0416cac0dcf2e23c9f?v=False&link=False&force=True: Conflict (\"removal of container b69e1193d8470719879e40bdc67b2230027edbd490a31f0416cac0dcf2e23c9f is already in progress\")\n2025-11-20 00:33:38,761 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - INFO - Finished running testcase. Child info at exit:\n    <pexpect.pty_spawn.spawn object at 0x78e816dd0380>\n    command: /usr/bin/docker\n    args: [b'/usr/bin/docker', b'run', b'--name', b'tester_af4b3f81b40d4d4a9883c3a22b1b0230', b'-i', b'-t', b'--rm', b'--init', b'-h', b'osntesting', b'-v', b'/tmp/tmpu8n8zncc:/app', b'-w', b'/app', b'shell_tester:latest', b'/app/shell.out']\n    buffer (last 100 chars): ''\n    before (last 100 chars): ''\n    after: '<unknown@osntesting:~> '\n    match: <re.Match object; span=(0, 23), match='<unknown@osntesting:~> '>\n    match_index: 0\n    exitstatus: None\n    flag_eof: False\n    pid: 202932\n    child_fd: -1\n    closed: True\n    timeout: 2.0\n    delimiter: <class 'pexpect.exceptions.EOF'>\n    logfile: <tester.FlexibleIO object at 0x78f0171919c0>\n    logfile_read: None\n    logfile_send: None\n    maxread: 2000\n    ignorecase: False\n    searchwindowsize: None\n    delaybeforesend: 0.05\n    delayafterclose: 0.1\n    delayafterterminate: 0.1\n2025-11-20 00:33:38,761 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - INFO - Cleaned up temp_dir: /tmp/tmpu8n8zncc\n"
+}

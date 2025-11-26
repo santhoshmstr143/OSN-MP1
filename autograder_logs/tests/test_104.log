@@ -1,0 +1,113 @@
+{
+    "testcase": {
+        "section": "D.2",
+        "description": "Tests the '& ;' operator sequence to ensure one command is backgrounded and the next is run in the foreground.",
+        "cmds": [
+            {
+                "expect_exit": false,
+                "cmd": "sleep 1 & echo foreground now",
+                "sequential_outputs": [
+                    {
+                        "text": "foreground now",
+                        "is_re": false,
+                        "negative_match": false
+                    }
+                ],
+                "nonsequential_outputs": [
+                    {
+                        "text": "\\\\[1\\\\] \\\\d+",
+                        "is_re": true,
+                        "negative_match": false
+                    }
+                ],
+                "ignore_output": false,
+                "cwd_after": null
+            },
+            {
+                "expect_exit": false,
+                "cmd": "sleep 0.9",
+                "sequential_outputs": [],
+                "nonsequential_outputs": [],
+                "ignore_output": true,
+                "cwd_after": null
+            },
+            {
+                "expect_exit": false,
+                "cmd": "echo check cleanup",
+                "sequential_outputs": [
+                    {
+                        "text": "check cleanup",
+                        "is_re": false,
+                        "negative_match": false
+                    }
+                ],
+                "nonsequential_outputs": [
+                    {
+                        "text": "sleep with pid \\\\d+ exited normally",
+                        "is_re": true,
+                        "negative_match": false
+                    }
+                ],
+                "ignore_output": false,
+                "cwd_after": null
+            }
+        ],
+        "timeout": 2.0,
+        "strict_prompt": false,
+        "requires_test_folder": false
+    },
+    "events": [
+        {
+            "time": "2025-11-20T00:35:47.404205+05:30",
+            "type": "output",
+            "details": "[DEBUG SHELL START DIRECTORY]: /app"
+        },
+        {
+            "time": "2025-11-20T00:35:47.404392+05:30",
+            "type": "output",
+            "details": "<unknown@osntesting:~> "
+        },
+        {
+            "time": "2025-11-20T00:35:47.404552+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, cmd='sleep 1 & echo foreground now', sequential_outputs=[Line(text='foreground now', is_re=False, negative_match=False)], nonsequential_outputs=[Line(text='\\\\\\\\[1\\\\\\\\] \\\\\\\\d+', is_re=True, negative_match=False)], ignore_output=False, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-20T00:35:47.465231+05:30",
+            "type": "output",
+            "details": "Invalid Syntax!"
+        },
+        {
+            "time": "2025-11-20T00:35:47.465357+05:30",
+            "type": "output",
+            "details": "<unknown@osntesting:~> "
+        },
+        {
+            "time": "2025-11-20T00:35:47.465456+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, cmd='sleep 0.9', sequential_outputs=[], nonsequential_outputs=[], ignore_output=True, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-20T00:35:48.422097+05:30",
+            "type": "output",
+            "details": "<unknown@osntesting:~> "
+        },
+        {
+            "time": "2025-11-20T00:35:48.422221+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, cmd='echo check cleanup', sequential_outputs=[Line(text='check cleanup', is_re=False, negative_match=False)], nonsequential_outputs=[Line(text='sleep with pid \\\\\\\\d+ exited normally', is_re=True, negative_match=False)], ignore_output=False, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-20T00:35:48.473779+05:30",
+            "type": "output",
+            "details": "check cleanup"
+        },
+        {
+            "time": "2025-11-20T00:35:48.474158+05:30",
+            "type": "output",
+            "details": "<unknown@osntesting:~> "
+        }
+    ],
+    "raw_log": "##### START RAW OUTPUT #####\n[DEBUG SHELL START DIRECTORY]: /app\r\n<unknown@osntesting:~> sleep 1 & echo foreground now\nInvalid Syntax!\r\n<unknown@osntesting:~> sleep 0.9\n<unknown@osntesting:~> echo check cleanup\ncheck cleanup\r\n<unknown@osntesting:~> ",
+    "py_log": "2025-11-20 00:35:46,647 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - INFO - Spawned child:\n    <pexpect.pty_spawn.spawn object at 0x78e7dd507e30>\n    command: /usr/bin/docker\n    args: [b'/usr/bin/docker', b'run', b'--name', b'tester_e7880181263947859afc8b11123e22c0', b'-i', b'-t', b'--rm', b'--init', b'-h', b'osntesting', b'-v', b'/tmp/tmpy3w7j2us:/app', b'-w', b'/app', b'shell_tester:latest', b'/app/shell.out']\n    buffer (last 100 chars): ''\n    before (last 100 chars): ''\n    after: None\n    match: None\n    match_index: None\n    exitstatus: None\n    flag_eof: False\n    pid: 1554357\n    child_fd: 106\n    closed: False\n    timeout: 2.0\n    delimiter: <class 'pexpect.exceptions.EOF'>\n    logfile: <tester.FlexibleIO object at 0x78f017193580>\n    logfile_read: None\n    logfile_send: None\n    maxread: 2000\n    ignorecase: False\n    searchwindowsize: None\n    delaybeforesend: 0.05\n    delayafterclose: 0.1\n    delayafterterminate: 0.1\n2025-11-20 00:35:47,404 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:47.404205+05:30\",\n        \"type\": \"output\",\n        \"details\": \"[DEBUG SHELL START DIRECTORY]: /app\"\n    }\n2025-11-20 00:35:47,404 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:47.404392+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<unknown@osntesting:~> \"\n    }\n2025-11-20 00:35:47,404 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:47.404552+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, cmd='sleep 1 & echo foreground now', sequential_outputs=[Line(text='foreground now', is_re=False, negative_match=False)], nonsequential_outputs=[Line(text='\\\\\\\\\\\\\\\\[1\\\\\\\\\\\\\\\\] \\\\\\\\\\\\\\\\d+', is_re=True, negative_match=False)], ignore_output=False, cwd_after=None)\"\n    }\n2025-11-20 00:35:47,465 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:47.465231+05:30\",\n        \"type\": \"output\",\n        \"details\": \"Invalid Syntax!\"\n    }\n2025-11-20 00:35:47,465 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:47.465357+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<unknown@osntesting:~> \"\n    }\n2025-11-20 00:35:47,465 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:47.465456+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, cmd='sleep 0.9', sequential_outputs=[], nonsequential_outputs=[], ignore_output=True, cwd_after=None)\"\n    }\n2025-11-20 00:35:48,422 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:48.422097+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<unknown@osntesting:~> \"\n    }\n2025-11-20 00:35:48,422 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:48.422221+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, cmd='echo check cleanup', sequential_outputs=[Line(text='check cleanup', is_re=False, negative_match=False)], nonsequential_outputs=[Line(text='sleep with pid \\\\\\\\\\\\\\\\d+ exited normally', is_re=True, negative_match=False)], ignore_output=False, cwd_after=None)\"\n    }\n2025-11-20 00:35:48,473 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:48.473779+05:30\",\n        \"type\": \"output\",\n        \"details\": \"check cleanup\"\n    }\n2025-11-20 00:35:48,474 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-20T00:35:48.474158+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<unknown@osntesting:~> \"\n    }\n2025-11-20 00:35:49,426 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - INFO - Finished running testcase. Child info at exit:\n    <pexpect.pty_spawn.spawn object at 0x78e7dd507e30>\n    command: /usr/bin/docker\n    args: [b'/usr/bin/docker', b'run', b'--name', b'tester_e7880181263947859afc8b11123e22c0', b'-i', b'-t', b'--rm', b'--init', b'-h', b'osntesting', b'-v', b'/tmp/tmpy3w7j2us:/app', b'-w', b'/app', b'shell_tester:latest', b'/app/shell.out']\n    buffer (last 100 chars): ''\n    before (last 100 chars): ''\n    after: '<unknown@osntesting:~> '\n    match: <re.Match object; span=(0, 23), match='<unknown@osntesting:~> '>\n    match_index: 0\n    exitstatus: 129\n    flag_eof: False\n    pid: 1554357\n    child_fd: -1\n    closed: True\n    timeout: 2.0\n    delimiter: <class 'pexpect.exceptions.EOF'>\n    logfile: <tester.FlexibleIO object at 0x78f017193580>\n    logfile_read: None\n    logfile_send: None\n    maxread: 2000\n    ignorecase: False\n    searchwindowsize: None\n    delaybeforesend: 0.05\n    delayafterclose: 0.1\n    delayafterterminate: 0.1\n2025-11-20 00:35:49,426 - tester.19c07156-aaa4-4dd8-8e42-b70a0366a3e0 - INFO - Cleaned up temp_dir: /tmp/tmpy3w7j2us\n"
+}

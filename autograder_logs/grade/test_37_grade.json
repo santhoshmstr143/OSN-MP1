@@ -1,0 +1,14 @@
+{
+    "test_id": "test_37",
+    "section": "A.3",
+    "description": "Tests a complex but valid command string with a mix of sequential, background, and pipe operators without spaces.",
+    "passed": false,
+    "failure": {
+        "step_index": 0,
+        "command": "a;b&c|d",
+        "reason": "Found forbidden output: 'Invalid Syntax!'",
+        "expected": null,
+        "actual": "Invalid Syntax!"
+    },
+    "score": 0.0
+}
