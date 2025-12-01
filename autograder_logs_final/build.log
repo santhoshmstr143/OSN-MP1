@@ -1,0 +1,9 @@
+rm -f src/main.o src/prompt.o src/parser.o src/intrinsics.o src/executor.o src/signals.o src/bg_jobs.o shell.out
+gcc -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude   -c -o src/main.o src/main.c
+gcc -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude   -c -o src/prompt.o src/prompt.c
+gcc -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude   -c -o src/parser.o src/parser.c
+gcc -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude   -c -o src/intrinsics.o src/intrinsics.c
+gcc -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude   -c -o src/executor.o src/executor.c
+gcc -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude   -c -o src/signals.o src/signals.c
+gcc -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude   -c -o src/bg_jobs.o src/bg_jobs.c
+gcc -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude -o shell.out src/main.o src/prompt.o src/parser.o src/intrinsics.o src/executor.o src/signals.o src/bg_jobs.o

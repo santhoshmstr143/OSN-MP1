@@ -1,0 +1,175 @@
+{
+    "testcase": {
+        "section": "B.3",
+        "description": "Tests that the log command prints a syntax error for various invalid argument combinations.",
+        "cmds": [
+            {
+                "expect_exit": false,
+                "skip_prompt_check": false,
+                "cmd": "log foo",
+                "sequential_outputs": [
+                    {
+                        "text": "log: Invalid Syntax!",
+                        "is_re": false,
+                        "negative_match": false
+                    }
+                ],
+                "nonsequential_outputs": [],
+                "ignore_output": false,
+                "cwd_after": null
+            },
+            {
+                "expect_exit": false,
+                "skip_prompt_check": false,
+                "cmd": "log execute",
+                "sequential_outputs": [
+                    {
+                        "text": "log: Invalid Syntax!",
+                        "is_re": false,
+                        "negative_match": false
+                    }
+                ],
+                "nonsequential_outputs": [],
+                "ignore_output": false,
+                "cwd_after": null
+            },
+            {
+                "expect_exit": false,
+                "skip_prompt_check": false,
+                "cmd": "log execute foo",
+                "sequential_outputs": [
+                    {
+                        "text": "log: Invalid Syntax!",
+                        "is_re": false,
+                        "negative_match": false
+                    }
+                ],
+                "nonsequential_outputs": [],
+                "ignore_output": false,
+                "cwd_after": null
+            },
+            {
+                "expect_exit": false,
+                "skip_prompt_check": false,
+                "cmd": "log purge bar",
+                "sequential_outputs": [
+                    {
+                        "text": "log: Invalid Syntax!",
+                        "is_re": false,
+                        "negative_match": false
+                    }
+                ],
+                "nonsequential_outputs": [],
+                "ignore_output": false,
+                "cwd_after": null
+            },
+            {
+                "expect_exit": false,
+                "skip_prompt_check": false,
+                "cmd": "log log",
+                "sequential_outputs": [
+                    {
+                        "text": "log: Invalid Syntax!",
+                        "is_re": false,
+                        "negative_match": false
+                    }
+                ],
+                "nonsequential_outputs": [],
+                "ignore_output": false,
+                "cwd_after": null
+            }
+        ],
+        "timeout": 2.0,
+        "strict_prompt": false,
+        "requires_test_folder": false
+    },
+    "events": [
+        {
+            "time": "2025-11-30T06:57:35.035205+05:30",
+            "type": "output",
+            "details": "[DEBUG SHELL START DIRECTORY]: /app"
+        },
+        {
+            "time": "2025-11-30T06:57:35.035405+05:30",
+            "type": "output",
+            "details": "<osnuser@osntesting:~> "
+        },
+        {
+            "time": "2025-11-30T06:57:35.035548+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log foo', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-30T06:57:35.141414+05:30",
+            "type": "output",
+            "details": "log: Invalid Syntax!"
+        },
+        {
+            "time": "2025-11-30T06:57:35.141803+05:30",
+            "type": "output",
+            "details": "<osnuser@osntesting:~> "
+        },
+        {
+            "time": "2025-11-30T06:57:35.142048+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log execute', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-30T06:57:35.329104+05:30",
+            "type": "output",
+            "details": "log: Invalid Syntax!"
+        },
+        {
+            "time": "2025-11-30T06:57:35.329631+05:30",
+            "type": "output",
+            "details": "<osnuser@osntesting:~> "
+        },
+        {
+            "time": "2025-11-30T06:57:35.329941+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log execute foo', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-30T06:57:35.428094+05:30",
+            "type": "output",
+            "details": "Invalid Syntax!"
+        },
+        {
+            "time": "2025-11-30T06:57:35.428470+05:30",
+            "type": "output",
+            "details": "<osnuser@osntesting:~> "
+        },
+        {
+            "time": "2025-11-30T06:57:35.428728+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log purge bar', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-30T06:57:35.508750+05:30",
+            "type": "output",
+            "details": "log: Invalid Syntax!"
+        },
+        {
+            "time": "2025-11-30T06:57:35.508928+05:30",
+            "type": "output",
+            "details": "<osnuser@osntesting:~> "
+        },
+        {
+            "time": "2025-11-30T06:57:35.509035+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log log', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-30T06:57:35.572719+05:30",
+            "type": "output",
+            "details": "log: Invalid Syntax!"
+        },
+        {
+            "time": "2025-11-30T06:57:35.572859+05:30",
+            "type": "output",
+            "details": "<osnuser@osntesting:~> "
+        }
+    ],
+    "raw_log": "##### START RAW OUTPUT #####\n[DEBUG SHELL START DIRECTORY]: /app\r\n<osnuser@osntesting:~> log foo\nlog: Invalid Syntax!\r\n<osnuser@osntesting:~> log execute\nlog: Invalid Syntax!\r\n<osnuser@osntesting:~> log execute foo\nInvalid Syntax!\r\n<osnuser@osntesting:~> log purge bar\nlog: Invalid Syntax!\r\n<osnuser@osntesting:~> log log\nlog: Invalid Syntax!\r\n<osnuser@osntesting:~> ",
+    "py_log": "2025-11-30 06:57:34,559 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - INFO - Spawned child:\n    <pexpect.pty_spawn.spawn object at 0x798482a6ac90>\n    command: /usr/bin/docker\n    args: [b'/usr/bin/docker', b'run', b'--name', b'tester_8a64d732369b406e9d9ec43c677a51b6', b'-i', b'-t', b'--rm', b'--init', b'-h', b'osntesting', b'-v', b'/tmp/tmpe7zqej5k:/app', b'-w', b'/app', b'shell_tester:latest', b'/app/shell.out']\n    buffer (last 100 chars): ''\n    before (last 100 chars): ''\n    after: None\n    match: None\n    match_index: None\n    exitstatus: None\n    flag_eof: False\n    pid: 2586839\n    child_fd: 160\n    closed: False\n    timeout: 2.0\n    delimiter: <class 'pexpect.exceptions.EOF'>\n    logfile: <tester.FlexibleIO object at 0x798518665840>\n    logfile_read: None\n    logfile_send: None\n    maxread: 2000\n    ignorecase: False\n    searchwindowsize: None\n    delaybeforesend: 0.05\n    delayafterclose: 0.1\n    delayafterterminate: 0.1\n2025-11-30 06:57:35,035 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.035205+05:30\",\n        \"type\": \"output\",\n        \"details\": \"[DEBUG SHELL START DIRECTORY]: /app\"\n    }\n2025-11-30 06:57:35,035 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.035405+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<osnuser@osntesting:~> \"\n    }\n2025-11-30 06:57:35,035 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.035548+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log foo', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)\"\n    }\n2025-11-30 06:57:35,141 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.141414+05:30\",\n        \"type\": \"output\",\n        \"details\": \"log: Invalid Syntax!\"\n    }\n2025-11-30 06:57:35,141 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.141803+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<osnuser@osntesting:~> \"\n    }\n2025-11-30 06:57:35,142 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.142048+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log execute', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)\"\n    }\n2025-11-30 06:57:35,329 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.329104+05:30\",\n        \"type\": \"output\",\n        \"details\": \"log: Invalid Syntax!\"\n    }\n2025-11-30 06:57:35,329 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.329631+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<osnuser@osntesting:~> \"\n    }\n2025-11-30 06:57:35,330 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.329941+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log execute foo', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)\"\n    }\n2025-11-30 06:57:35,428 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.428094+05:30\",\n        \"type\": \"output\",\n        \"details\": \"Invalid Syntax!\"\n    }\n2025-11-30 06:57:35,428 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.428470+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<osnuser@osntesting:~> \"\n    }\n2025-11-30 06:57:35,428 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.428728+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log purge bar', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)\"\n    }\n2025-11-30 06:57:35,508 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.508750+05:30\",\n        \"type\": \"output\",\n        \"details\": \"log: Invalid Syntax!\"\n    }\n2025-11-30 06:57:35,508 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.508928+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<osnuser@osntesting:~> \"\n    }\n2025-11-30 06:57:35,509 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.509035+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='log log', sequential_outputs=[Line(text='log: Invalid Syntax!', is_re=False, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)\"\n    }\n2025-11-30 06:57:35,572 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.572719+05:30\",\n        \"type\": \"output\",\n        \"details\": \"log: Invalid Syntax!\"\n    }\n2025-11-30 06:57:35,572 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:57:35.572859+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<osnuser@osntesting:~> \"\n    }\n2025-11-30 06:57:36,166 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - INFO - Finished running testcase. Child info at exit:\n    <pexpect.pty_spawn.spawn object at 0x798482a6ac90>\n    command: /usr/bin/docker\n    args: [b'/usr/bin/docker', b'run', b'--name', b'tester_8a64d732369b406e9d9ec43c677a51b6', b'-i', b'-t', b'--rm', b'--init', b'-h', b'osntesting', b'-v', b'/tmp/tmpe7zqej5k:/app', b'-w', b'/app', b'shell_tester:latest', b'/app/shell.out']\n    buffer (last 100 chars): ''\n    before (last 100 chars): ''\n    after: '<osnuser@osntesting:~> '\n    match: <re.Match object; span=(0, 23), match='<osnuser@osntesting:~> '>\n    match_index: 0\n    exitstatus: 129\n    flag_eof: False\n    pid: 2586839\n    child_fd: -1\n    closed: True\n    timeout: 2.0\n    delimiter: <class 'pexpect.exceptions.EOF'>\n    logfile: <tester.FlexibleIO object at 0x798518665840>\n    logfile_read: None\n    logfile_send: None\n    maxread: 2000\n    ignorecase: False\n    searchwindowsize: None\n    delaybeforesend: 0.05\n    delayafterclose: 0.1\n    delayafterterminate: 0.1\n2025-11-30 06:57:36,179 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - INFO - Cleaned up temp_dir: /tmp/tmpe7zqej5k\n"
+}

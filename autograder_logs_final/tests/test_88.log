@@ -1,0 +1,55 @@
+{
+    "testcase": {
+        "section": "C.4",
+        "description": "Tests a three-command pipeline.",
+        "cmds": [
+            {
+                "expect_exit": false,
+                "skip_prompt_check": false,
+                "cmd": "echo one two three four five | wc -w | cat",
+                "sequential_outputs": [
+                    {
+                        "text": "\\\\s*5\\\\s*",
+                        "is_re": true,
+                        "negative_match": false
+                    }
+                ],
+                "nonsequential_outputs": [],
+                "ignore_output": false,
+                "cwd_after": null
+            }
+        ],
+        "timeout": 2.0,
+        "strict_prompt": false,
+        "requires_test_folder": false
+    },
+    "events": [
+        {
+            "time": "2025-11-30T06:59:00.307666+05:30",
+            "type": "output",
+            "details": "[DEBUG SHELL START DIRECTORY]: /app"
+        },
+        {
+            "time": "2025-11-30T06:59:00.308140+05:30",
+            "type": "output",
+            "details": "<osnuser@osntesting:~> "
+        },
+        {
+            "time": "2025-11-30T06:59:00.308430+05:30",
+            "type": "input",
+            "details": "GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='echo one two three four five | wc -w | cat', sequential_outputs=[Line(text='\\\\\\\\s*5\\\\\\\\s*', is_re=True, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)"
+        },
+        {
+            "time": "2025-11-30T06:59:00.409339+05:30",
+            "type": "output",
+            "details": "5"
+        },
+        {
+            "time": "2025-11-30T06:59:00.409528+05:30",
+            "type": "output",
+            "details": "<osnuser@osntesting:~> "
+        }
+    ],
+    "raw_log": "##### START RAW OUTPUT #####\n[DEBUG SHELL START DIRECTORY]: /app\r\n<osnuser@osntesting:~> echo one two three four five | wc -w | cat\n5\r\n<osnuser@osntesting:~> ",
+    "py_log": "2025-11-30 06:58:59,281 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - INFO - Spawned child:\n    <pexpect.pty_spawn.spawn object at 0x798481f2d6a0>\n    command: /usr/bin/docker\n    args: [b'/usr/bin/docker', b'run', b'--name', b'tester_9966bbfac79c45d4ac8ebca143bed3ba', b'-i', b'-t', b'--rm', b'--init', b'-h', b'osntesting', b'-v', b'/tmp/tmpj8terlvk:/app', b'-w', b'/app', b'shell_tester:latest', b'/app/shell.out']\n    buffer (last 100 chars): ''\n    before (last 100 chars): ''\n    after: None\n    match: None\n    match_index: None\n    exitstatus: None\n    flag_eof: False\n    pid: 2663845\n    child_fd: 172\n    closed: False\n    timeout: 2.0\n    delimiter: <class 'pexpect.exceptions.EOF'>\n    logfile: <tester.FlexibleIO object at 0x798518643880>\n    logfile_read: None\n    logfile_send: None\n    maxread: 2000\n    ignorecase: False\n    searchwindowsize: None\n    delaybeforesend: 0.05\n    delayafterclose: 0.1\n    delayafterterminate: 0.1\n2025-11-30 06:59:00,307 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:59:00.307666+05:30\",\n        \"type\": \"output\",\n        \"details\": \"[DEBUG SHELL START DIRECTORY]: /app\"\n    }\n2025-11-30 06:59:00,308 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:59:00.308140+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<osnuser@osntesting:~> \"\n    }\n2025-11-30 06:59:00,308 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:59:00.308430+05:30\",\n        \"type\": \"input\",\n        \"details\": \"GenericCmd(expect_exit=False, skip_prompt_check=False, cmd='echo one two three four five | wc -w | cat', sequential_outputs=[Line(text='\\\\\\\\\\\\\\\\s*5\\\\\\\\\\\\\\\\s*', is_re=True, negative_match=False)], nonsequential_outputs=[], ignore_output=False, cwd_after=None)\"\n    }\n2025-11-30 06:59:00,409 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:59:00.409339+05:30\",\n        \"type\": \"output\",\n        \"details\": \"5\"\n    }\n2025-11-30 06:59:00,409 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - DEBUG - Received event:\n    {\n        \"time\": \"2025-11-30T06:59:00.409528+05:30\",\n        \"type\": \"output\",\n        \"details\": \"<osnuser@osntesting:~> \"\n    }\n2025-11-30 06:59:00,876 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - INFO - Finished running testcase. Child info at exit:\n    <pexpect.pty_spawn.spawn object at 0x798481f2d6a0>\n    command: /usr/bin/docker\n    args: [b'/usr/bin/docker', b'run', b'--name', b'tester_9966bbfac79c45d4ac8ebca143bed3ba', b'-i', b'-t', b'--rm', b'--init', b'-h', b'osntesting', b'-v', b'/tmp/tmpj8terlvk:/app', b'-w', b'/app', b'shell_tester:latest', b'/app/shell.out']\n    buffer (last 100 chars): ''\n    before (last 100 chars): ''\n    after: '<osnuser@osntesting:~> '\n    match: <re.Match object; span=(0, 23), match='<osnuser@osntesting:~> '>\n    match_index: 0\n    exitstatus: 129\n    flag_eof: False\n    pid: 2663845\n    child_fd: -1\n    closed: True\n    timeout: 2.0\n    delimiter: <class 'pexpect.exceptions.EOF'>\n    logfile: <tester.FlexibleIO object at 0x798518643880>\n    logfile_read: None\n    logfile_send: None\n    maxread: 2000\n    ignorecase: False\n    searchwindowsize: None\n    delaybeforesend: 0.05\n    delayafterclose: 0.1\n    delayafterterminate: 0.1\n2025-11-30 06:59:00,917 - tester.588cd414-a28b-411c-af12-f92e3cda1580 - INFO - Cleaned up temp_dir: /tmp/tmpj8terlvk\n"
+}

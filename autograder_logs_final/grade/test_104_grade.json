@@ -1,0 +1,14 @@
+{
+    "test_id": "test_104",
+    "section": "D.2",
+    "description": "Tests the '& ;' operator sequence to ensure one command is backgrounded and the next is run in the foreground.",
+    "passed": false,
+    "failure": {
+        "step_index": 0,
+        "command": "sleep 1 & echo foreground now",
+        "reason": "Missing required non-sequential output: '\\\\[1\\\\] \\\\d+'",
+        "expected": null,
+        "actual": "Invalid Syntax!"
+    },
+    "score": 0.0
+}
