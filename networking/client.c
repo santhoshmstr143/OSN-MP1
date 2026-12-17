@@ -41,11 +41,6 @@ static int is_timeout(struct timeval t)
     return diff_ms >= 500;
 }
 
-static void set_nonblocking(int fd)
-{
-    int flags = fcntl(fd, F_GETFL, 0);
-    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-}
 // ############## LLM Generated Code Begins ##############
 static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_t serv_len, uint32_t my_seq)
 {
@@ -79,7 +74,7 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
         if (r > 0 && FD_ISSET(sfd, &rfds))
         {
             ssize_t n = recvfrom(sfd, &hdr, sizeof(hdr), 0, (struct sockaddr *)serv, &serv_len);
-            if (n >= sizeof(hdr) && (hdr.flags & SHAM_ACK) && hdr.ack_num == fin_hdr.seq_num + 1)
+            if (n >= (ssize_t)sizeof(hdr) && (hdr.flags & SHAM_ACK) && hdr.ack_num == fin_hdr.seq_num + 1)
             {
                 log_event("RCV ACK FOR FIN");
                 printf("Server -> Client: Received ACK for FIN\n");
@@ -105,7 +100,7 @@ static void do_four_way_close_client(int sfd, struct sockaddr_in *serv, socklen_
         if (r > 0 && FD_ISSET(sfd, &rfds))
         {
             ssize_t n = recvfrom(sfd, &hdr, sizeof(hdr), 0, (struct sockaddr *)serv, &serv_len);
-            if (n >= sizeof(hdr) && (hdr.flags & SHAM_FIN))
+            if (n >= (ssize_t)sizeof(hdr) && (hdr.flags & SHAM_FIN))
             {
                 log_event("RCV FIN SEQ=%u", hdr.seq_num);
                 printf("Server -> Client: Received FIN (SEQ=%u)\n", hdr.seq_num);
@@ -196,7 +191,7 @@ int main(int argc, char *argv[])
     for (;;)
     {
         ssize_t n = recvfrom(sfd, &hdr, sizeof(hdr), 0, (struct sockaddr *)&serv, &serv_len);
-        if (n >= sizeof(hdr) && (hdr.flags & SHAM_SYN) && (hdr.flags & SHAM_ACK))
+        if (n >= (ssize_t)sizeof(hdr) && (hdr.flags & SHAM_SYN) && (hdr.flags & SHAM_ACK))
         {
             if (hdr.ack_num == cli_iss + 1)
             {
@@ -241,12 +236,29 @@ int main(int argc, char *argv[])
             exit(1);
         }
 
-        pkt_entry_t pkts[1000];
+        int pkt_cap = 1024;
+        pkt_entry_t *pkts = malloc(pkt_cap * sizeof(pkt_entry_t));
+        if (!pkts)
+        {
+            perror("malloc");
+            exit(1);
+        }
         int pkt_count = 0;
         uint32_t seq_base = cli_iss + 1;
 
-        while (!feof(fin) && pkt_count < 1000)
+        while (!feof(fin))
         {
+            if (pkt_count == pkt_cap)
+            {
+                pkt_cap *= 2;
+                pkt_entry_t *tmp = realloc(pkts, pkt_cap * sizeof(pkt_entry_t));
+                if (!tmp)
+                {
+                    perror("realloc");
+                    exit(1);
+                }
+                pkts = tmp;
+            }
             pkt_entry_t *pkt = &pkts[pkt_count];
             pkt->hdr.seq_num = seq_base + pkt_count * SHAM_DATA_MAXLEN;
             pkt->hdr.ack_num = 0;
@@ -329,7 +341,7 @@ int main(int argc, char *argv[])
                 struct sham_header rxack;
                 ssize_t n = recvfrom(sfd, &rxack, sizeof(rxack), 0, (struct sockaddr *)&serv, &serv_len);
 
-                if (n >= sizeof(rxack) && (rxack.flags & SHAM_ACK))
+                if (n >= (ssize_t)sizeof(rxack) && (rxack.flags & SHAM_ACK))
                 {
                     log_event("RCV ACK=%u", rxack.ack_num);
 
@@ -357,6 +369,7 @@ int main(int argc, char *argv[])
 
         
         my_seq = seq_base + pkt_count * SHAM_DATA_MAXLEN;
+        free(pkts);
         do_four_way_close_client(sfd, &serv, serv_len, my_seq);
     }
     else
@@ -483,7 +496,7 @@ int main(int argc, char *argv[])
                                 {
                                     struct sham_header final_ack;
                                     ssize_t ack_n = recvfrom(sfd, &final_ack, sizeof(final_ack), 0, (struct sockaddr *)&serv, &serv_len);
-                                    if (ack_n >= sizeof(final_ack) && (final_ack.flags & SHAM_ACK) && final_ack.ack_num == our_fin.seq_num + 1)
+                                    if (ack_n >= (ssize_t)sizeof(final_ack) && (final_ack.flags & SHAM_ACK) && final_ack.ack_num == our_fin.seq_num + 1)
                                     {
                                         log_event("RCV ACK=%u", final_ack.ack_num);
                                         should_quit = 1;

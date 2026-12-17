@@ -29,11 +29,6 @@ static int should_drop(float loss_rate)
     return (rand() / (float)RAND_MAX) < loss_rate;
 }
 
-static void set_nonblocking(int fd)
-{
-    int flags = fcntl(fd, F_GETFL, 0);
-    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-}
 
 void calculate_md5(const char *filename)
 {
@@ -93,7 +88,7 @@ static void do_four_way_close_server(int sfd, struct sockaddr_in *cli, socklen_t
         if (r > 0 && FD_ISSET(sfd, &rfds))
         {
             ssize_t n = recvfrom(sfd, &hdr, sizeof(hdr), 0, (struct sockaddr *)cli, &cli_len);
-            if (n >= sizeof(hdr) && (hdr.flags & SHAM_ACK) && hdr.ack_num == fin_hdr.seq_num + 1)
+            if (n >= (ssize_t)sizeof(hdr) && (hdr.flags & SHAM_ACK) && hdr.ack_num == fin_hdr.seq_num + 1)
             {
                 log_event("RCV ACK FOR FIN");
                 break;
@@ -118,7 +113,7 @@ static void do_four_way_close_server(int sfd, struct sockaddr_in *cli, socklen_t
         if (r > 0 && FD_ISSET(sfd, &rfds))
         {
             ssize_t n = recvfrom(sfd, &hdr, sizeof(hdr), 0, (struct sockaddr *)cli, &cli_len);
-            if (n >= sizeof(hdr) && (hdr.flags & SHAM_FIN))
+            if (n >= (ssize_t)sizeof(hdr) && (hdr.flags & SHAM_FIN))
             {
                 log_event("RCV FIN SEQ=%u", hdr.seq_num);
 
@@ -200,7 +195,7 @@ int main(int argc, char *argv[])
     for (;;)
     {
         ssize_t n = recvfrom(sfd, &hdr, sizeof(hdr), 0, (struct sockaddr *)&cli, &cli_len);
-        if (n >= sizeof(hdr) && (hdr.flags & SHAM_SYN))
+        if (n >= (ssize_t)sizeof(hdr) && (hdr.flags & SHAM_SYN))
         {
             log_event("RCV SYN SEQ=%u", hdr.seq_num);
             printf("Client -> Server: Received SYN (SEQ=%u)\n", hdr.seq_num);
@@ -224,7 +219,7 @@ int main(int argc, char *argv[])
     for (;;)
     {
         ssize_t n = recvfrom(sfd, &hdr, sizeof(hdr), 0, (struct sockaddr *)&cli, &cli_len);
-        if (n >= sizeof(hdr) && (hdr.flags & SHAM_ACK) && hdr.ack_num == serv_iss + 1)
+        if (n >= (ssize_t)sizeof(hdr) && (hdr.flags & SHAM_ACK) && hdr.ack_num == serv_iss + 1)
         {
             log_event("RCV ACK FOR SYN");
             printf("Client -> Server: Received ACK (ACK=%u)\n", serv_iss + 1);
@@ -262,7 +257,8 @@ int main(int argc, char *argv[])
         }
 
         uint32_t expected_seq = cli_iss + 1;
-        recv_buffer_t buffers[2000];
+#define RECV_BUF_SLOTS 128
+        static recv_buffer_t buffers[RECV_BUF_SLOTS];
         memset(buffers, 0, sizeof(buffers));
         uint16_t cur_win = SHAM_DEFAULT_WINDOW;
         int closed = 0;
@@ -320,7 +316,7 @@ int main(int argc, char *argv[])
                     {
                         struct sham_header final_ack;
                         ssize_t n = recvfrom(sfd, &final_ack, sizeof(final_ack), 0, (struct sockaddr *)&cli, &cli_len);
-                        if (n >= sizeof(final_ack) && (final_ack.flags & SHAM_ACK) && final_ack.ack_num == my_seq + 1)
+                        if (n >= (ssize_t)sizeof(final_ack) && (final_ack.flags & SHAM_ACK) && final_ack.ack_num == my_seq + 1)
                         {
                             log_event("RCV ACK=%u", final_ack.ack_num);
                             printf("Client -> Server: Received final ACK (ACK=%u)\n", final_ack.ack_num);
@@ -351,7 +347,7 @@ int main(int argc, char *argv[])
                     while (found)
                     {
                         found = 0;
-                        for (int i = 0; i < 100; i++)
+                        for (int i = 0; i < RECV_BUF_SLOTS; i++)
                         {
                             if (buffers[i].used && buffers[i].seq_num == expected_seq)
                             {
@@ -366,7 +362,11 @@ int main(int argc, char *argv[])
                 }
                 else if (ph->seq_num > expected_seq)
                 {
-                    for (int i = 0; i < 100; i++)
+                    int dup = 0;
+                    for (int i = 0; i < RECV_BUF_SLOTS; i++)
+                        if (buffers[i].used && buffers[i].seq_num == ph->seq_num)
+                            dup = 1;
+                    for (int i = 0; i < RECV_BUF_SLOTS && !dup; i++)
                     {
                         if (!buffers[i].used)
                         {
@@ -520,7 +520,7 @@ int main(int argc, char *argv[])
                                 {
                                     struct sham_header final_ack;
                                     ssize_t ack_n = recvfrom(sfd, &final_ack, sizeof(final_ack), 0, (struct sockaddr *)&cli, &cli_len);
-                                    if (ack_n >= sizeof(final_ack) && (final_ack.flags & SHAM_ACK) && final_ack.ack_num == our_fin.seq_num + 1)
+                                    if (ack_n >= (ssize_t)sizeof(final_ack) && (final_ack.flags & SHAM_ACK) && final_ack.ack_num == our_fin.seq_num + 1)
                                     {
                                         log_event("RCV ACK=%u", final_ack.ack_num);
                                         should_quit = 1;

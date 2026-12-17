@@ -1,0 +1,697 @@
+================================================================================
+ S.H.A.M. - RELIABLE TRANSPORT OVER UDP
+ Technical documentation (info.txt)
+ Project root: networking/
+================================================================================
+
+CONTENTS
+  1. Project overview
+  2. Technology stack
+  3. Architecture
+  4. Files and folder structure
+  5. Packet format (sham.h)
+  6. Implementation: client.c
+  7. Implementation: server.c
+  8. Feature-by-feature documentation
+  9. Workflows and sequence diagrams
+ 10. Configuration and environment variables
+ 11. Error handling and logging
+ 12. Security
+ 13. Build, setup and running
+ 14. Testing
+ 15. Design decisions
+ 16. Known issues and limitations
+ 17. Suggested improvements (not implemented)
+ 18. Command reference
+ 19. File dependencies
+ 20. Summary
+
+Sections that do not apply to this project are omitted: there is no frontend,
+no HTTP API, no database, no authentication, no third-party service, no
+deployment configuration, and no automated test suite.
+
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+In simple terms
+---------------
+UDP sends packets but does not promise they arrive, arrive once, or arrive in
+order. This project adds those guarantees on top of UDP, in the style of TCP.
+Two programs are built:
+
+  - server : listens on a UDP port and receives a file (or chats).
+  - client : connects to the server and sends a file (or chats).
+
+The protocol is called S.H.A.M. (the name used in sham.h). It opens a
+connection with a 3-way handshake, sends a file in numbered 1024-byte chunks,
+resends chunks that are not acknowledged, reassembles out-of-order chunks,
+and closes with a 4-way FIN/ACK exchange. A "loss rate" can be given to
+throw away packets on purpose so the recovery logic can be seen working.
+
+Technically
+-----------
+- Type: two command-line programs in C (Linux, POSIX sockets).
+- Transport: SOCK_DGRAM (UDP) over IPv4.
+- One connection per server run; the server exits after it ends.
+- Two modes:
+    File mode : client = sender, server = receiver; server prints MD5 of the
+                received file.
+    Chat mode : both sides read stdin and print what the peer sends.
+
+Context: the parent repository (OSN-MP1) also contains shell/, xv6/ and
+autograder log folders; this is the networking part of that assignment.
+Those folders are not part of this project and are not documented here.
+
+Implementation status
+---------------------
+Implemented:
+  - 3-way handshake, sequence numbers from a random initial value.
+  - Sliding-window file transfer with cumulative ACKs and 500 ms timeouts.
+  - Receiver reordering buffer for out-of-order data.
+  - Flow-control check against the advertised window.
+  - 4-way connection close (file mode and chat mode).
+  - Simulated packet loss.
+  - MD5 of the received file.
+  - Optional timestamped log files.
+  - Chat mode.
+Partially implemented:
+  - Flow control: the sender honours window_size, but the server always
+    advertises the constant 8192, so the window never actually changes.
+  - Reliability for control packets: SYN, SYN-ACK, handshake ACK, filename
+    and FIN packets are sent once and never retransmitted.
+  - Chat mode: messages are not acknowledged or retransmitted.
+Unused:
+  - In file mode, the client parses a loss_rate argument but never uses it.
+
+The source files mark some blocks as
+"// ############## LLM Generated Code Begins/Ends ##############"
+(handshake receive in client.c, do_four_way_close_client, client chat loop).
+
+
+================================================================================
+2. TECHNOLOGY STACK
+================================================================================
+
+C (C99 with GNU extensions, -std=gnu99)
+    All code. Both programs are single C files.
+
+GCC  (Makefile: CC=gcc; observed locally: gcc 13.3.0)
+    Compiler. Flags: -Wall -Wextra -O2 -std=gnu99 -g
+    -Wno-deprecated-declarations.
+
+GNU Make  (Makefile)
+    Targets: all, client, server, clean.
+
+POSIX / Linux system APIs
+    socket, bind, sendto, sendmsg (with struct iovec for header+payload
+    without copying), recvfrom, select (timeouts and multiplexing stdin
+    with the socket), gettimeofday (timers), inet_pton, htons.
+
+OpenSSL libcrypto  (LDFLAGS=-lcrypto; observed locally: OpenSSL 3.5.2)
+    Used only in server.c, function calculate_md5(), via MD5_Init /
+    MD5_Update / MD5_Final. These are deprecated since OpenSSL 3.0, which
+    is why -Wno-deprecated-declarations is set. Version is not pinned by
+    the project. Build needs the development headers (Debian/Ubuntu
+    package: libssl-dev).
+
+C standard library
+    stdio (files, console), stdlib (rand, srand, atoi, atof, getenv,
+    malloc/realloc), string, time.
+
+
+================================================================================
+3. ARCHITECTURE
+================================================================================
+
+Two peer processes talk over one UDP socket each. There are no threads; each
+program is a single loop that uses select() with short timeouts.
+
+```mermaid
+flowchart LR
+    subgraph Client process
+      CIN[input file / stdin] --> C[client.c main]
+      C --> CL[client_log.txt\n(if RUDP_LOG set)]
+    end
+    subgraph Server process
+      S[server.c main] --> SOUT[output file / stdout]
+      S --> SL[server_log.txt\n(if RUDP_LOG set)]
+      S --> MD5[calculate_md5 -> stdout]
+    end
+    C -- "UDP: SYN, data, FILENAME, FIN" --> S
+    S -- "UDP: SYN-ACK, ACK(+window), FIN" --> C
+```
+
+Layers inside each program:
+  - Protocol definitions : sham.h (header struct, flags, sizes).
+  - Logging              : logging.h (header-only, static functions).
+  - Program logic        : main() in client.c / server.c; it holds the
+                           handshake, the mode-specific loop and the close.
+
+Server state progression:
+
+```mermaid
+stateDiagram-v2
+    [*] --> WaitSYN
+    WaitSYN --> WaitACK: SYN received / send SYN-ACK
+    WaitACK --> Established: ACK with ack_num = serv_iss+1
+    Established --> WaitFilename: file mode
+    WaitFilename --> Receiving: FILENAME packet
+    Receiving --> Closing: FIN received
+    Established --> Chat: chat mode
+    Chat --> Closing: /quit, EOF, or peer FIN
+    Closing --> [*]
+```
+
+
+================================================================================
+4. FILES AND FOLDER STRUCTURE
+================================================================================
+
+networking/
+|-- Makefile      build rules                         essential
+|-- sham.h        protocol header + constants         essential
+|-- logging.h     logging helpers                     essential
+|-- client.c      client program                      essential
+|-- server.c      server program                      essential
+|-- README.md     short user-facing guide             documentation
+|-- info.txt      this file                           documentation
+|-- client        compiled binary (from make)         generated
+`-- server        compiled binary (from make)         generated
+
+Files created at run time (generated, removed by "make clean"):
+  client_log.txt, server_log.txt  - only when RUDP_LOG is set
+  recv_file.tmp                   - default output name in server.c if no
+                                    filename were received; in practice the
+                                    server waits for the name, so the name
+                                    from the client is used
+  <output_file>                   - file written by the server in file mode
+
+Makefile
+  Builds client from client.c and server from server.c, each depending on
+  sham.h and logging.h, linking -lcrypto. "make clean" removes binaries,
+  object/backup files, both log files and recv_file.tmp.
+
+sham.h
+  struct sham_header and the constants listed in section 5. Included by
+  both programs.
+
+logging.h
+  static FILE *logf; open_log(fname); close_log(); log_event(fmt, ...).
+  Included by both programs. See section 11.
+
+client.c
+  should_drop(), pkt_entry_t, is_timeout(), do_four_way_close_client(),
+  main(). See section 6.
+
+server.c
+  recv_buffer_t, should_drop(), calculate_md5(),
+  do_four_way_close_server(), main(). See section 7.
+
+README.md
+  Build and usage summary for users.
+
+
+================================================================================
+5. PACKET FORMAT (sham.h)
+================================================================================
+
+struct sham_header  (packed, 12 bytes, fields in host byte order)
+  uint32_t seq_num      sequence number (bytes)
+  uint32_t ack_num      next byte expected by the sender of the ACK
+  uint16_t flags        bit flags below
+  uint16_t window_size  advertised receive window in bytes
+
+Flags
+  SHAM_SYN      0x1
+  SHAM_ACK      0x2
+  SHAM_FIN      0x4
+  SHAM_FILENAME 0x08
+
+Other constants
+  SHAM_DATA_MAXLEN    1024   max payload per data packet
+  SHAM_DEFAULT_WINDOW 8192   window advertised by both sides
+
+Packet kinds actually sent
+  SYN            header only, flags=SYN, seq=client ISS
+  SYN-ACK        header only, flags=SYN|ACK, seq=server ISS, ack=client ISS+1
+  ACK            header only, flags=ACK
+  FILENAME       header (flags=FILENAME, seq=client ISS+1) followed by a
+                 256-byte zero-padded name buffer (268 bytes total)
+  DATA           header (flags=0) followed by 1..1024 bytes of payload
+  FIN            header only, flags=FIN
+  CHAT MESSAGE   header (flags=0, seq=0, ack=0) followed by the typed line
+
+Note: fields are not converted with htonl/htons, so both ends must have
+the same endianness (true for the intended same-machine / same-arch use).
+
+
+================================================================================
+6. IMPLEMENTATION: client.c
+================================================================================
+
+Constants / types
+  MAX_INFLIGHT 10   max packets in the sending window
+  pkt_entry_t       { sham_header hdr; char data[1024]; int data_len;
+                      int sent; struct timeval sent_time; int acked; }
+
+Helpers
+  should_drop(loss_rate)   returns 1 with probability loss_rate (rand()).
+  is_timeout(t)            true if >= 500 ms passed since t.
+  do_four_way_close_client(sfd, serv, len, my_seq)
+      1. send FIN(seq=my_seq)
+      2. wait up to ~5 s (select, 100 ms steps) for ACK with
+         ack_num == my_seq+1
+      3. wait up to ~5 s for a FIN from the server
+      4. send ACK(seq=my_seq+1, ack=FIN.seq+1) and return
+      Either wait just ends on timeout; nothing is retransmitted.
+
+main() steps
+  1. Parse arguments:
+       ./client <srv_ip> <srv_port> <input_file> <output_file> [loss_rate]
+       ./client <srv_ip> <srv_port> --chat [loss_rate]
+     Exits with a usage message on too few arguments or an invalid IP.
+  2. srand(time(0)); create UDP socket; open_log("client_log.txt").
+  3. Handshake: cli_iss = rand(); send SYN; block in recvfrom until a
+     SYN|ACK with ack_num == cli_iss+1 arrives; send ACK(seq=cli_iss+1,
+     ack=serv_iss+1).
+  4a. File mode:
+     - Send the FILENAME packet carrying argv[4].
+     - Read the entire input file into a growing malloc'd array of
+       pkt_entry_t (1024 bytes each); seq of packet i =
+       cli_iss+1 + i*1024. Empty file -> "No data to send", exit(1).
+     - Loop until every packet is acked:
+         * For i from base while i-base < 10: send if never sent, or if
+           sent, unacked and timed out (500 ms). Before sending, sum
+           bytes of sent-unacked packets from base to i-1; if that plus
+           this packet exceeds receiver_window, stop sending this round.
+           Packets are sent with sendmsg() using two iovecs.
+         * Logs SND DATA, or TIMEOUT + RETX DATA on resend.
+         * select() up to 100 ms for an ACK. On ACK: log RCV ACK, update
+           receiver_window if changed (log FLOW WIN UPDATE), mark every
+           packet whose seq+len <= ack_num as acked, slide base.
+     - Free the array and run do_four_way_close_client with
+       my_seq = seq_base + pkt_count*1024.
+  4b. Chat mode: see section 8, feature "Chat".
+  5. close_log(), close socket, return 0.
+
+
+================================================================================
+7. IMPLEMENTATION: server.c
+================================================================================
+
+Types
+  recv_buffer_t { uint32_t seq_num; char data[1024]; int data_len; int used; }
+
+Helpers
+  should_drop(loss_rate)   same as the client.
+  calculate_md5(filename)  reads the file in 1024-byte blocks and prints
+                           "MD5: <32 hex chars>".
+  do_four_way_close_server(...)  same steps as the client version (used
+                           when the server starts the close in chat mode),
+                           without console prints.
+
+main() steps
+  1. Arguments: ./server <port> [--chat] [loss_rate]
+     Every argument after the port that is not "--chat" is parsed with
+     atof() as the loss rate.
+  2. srand(time(0)); open_log("server_log.txt"); UDP socket bound to
+     INADDR_ANY:<port>. Prints the "server started" line.
+  3. Handshake: block until a packet with SYN arrives (remember client
+     address); serv_iss = rand(); send SYN-ACK; block until ACK with
+     ack_num == serv_iss+1.
+  4a. File mode:
+     - Block until a FILENAME packet arrives; copy the name (max 255
+       chars). Packets without that flag are ignored while waiting.
+     - fopen(name, "wb"); expected_seq = cli_iss+1.
+     - Receive loop (blocking recvfrom):
+         * FIN: log, send ACK(ack=FIN.seq+1), send FIN(seq=my_seq),
+           wait up to ~2 s for ACK with ack_num == my_seq+1, then leave
+           the loop.
+         * DATA (payload > 0):
+             - If should_drop(loss_rate): log DROP DATA and ignore (no ACK).
+             - seq == expected_seq: write it, advance, then repeatedly
+               write any buffered packet that is now next in order.
+             - seq > expected_seq: store in one of RECV_BUF_SLOTS (128)
+               static slots unless the same seq is already stored; if all
+               slots are full the packet is not stored.
+             - seq < expected_seq (duplicate): not written.
+             - Always send cumulative ACK(ack=expected_seq, window=8192).
+     - fclose, print "File transfer completed." and calculate_md5().
+  4b. Chat mode: see section 8.
+  5. close_log(), close socket.
+
+
+================================================================================
+8. FEATURE-BY-FEATURE DOCUMENTATION
+================================================================================
+
+8.1 Connection setup (3-way handshake)
+  Files: client.c main, server.c main, sham.h.
+  Client SYN(seq=x) -> server SYN-ACK(seq=y, ack=x+1) -> client ACK(seq=x+1,
+  ack=y+1). x and y come from rand(). Both sides block in recvfrom and
+  skip packets that do not match. No retransmission: if one of these
+  packets is lost, that side waits forever.
+
+8.2 Reliable file transfer
+  Files: client.c (sender), server.c (receiver).
+  Purpose: deliver a file intact over UDP despite loss and reordering.
+  Mechanism: byte sequence numbers, window of 10 packets, cumulative ACKs,
+  per-packet 500 ms retransmission timer, receiver reorder buffer.
+  Result check: server prints the MD5 of the written file; compare with
+  "md5sum <input_file>" on the client side.
+  Errors: input fopen failure -> perror + exit(1); empty input ->
+  "No data to send" + exit(1); output fopen failure -> perror + exit(1).
+
+8.3 Output filename transfer
+  Client sends argv[4] in a FILENAME packet right after the handshake;
+  server writes to that name (relative to the server's working directory).
+  Sent once; see limitations.
+
+8.4 Flow control
+  Server includes window_size (always SHAM_DEFAULT_WINDOW = 8192) in each
+  ACK. Client keeps receiver_window and will not send a packet that would
+  make unacked bytes exceed it. Because the value never changes, the
+  "FLOW WIN UPDATE" log line is never produced in practice.
+
+8.5 Simulated packet loss
+  Function: should_drop(loss_rate) in both files.
+  File mode: the server drops incoming DATA packets with that probability
+  (logged "DROP DATA SEQ=..."). The client's loss_rate is ignored.
+  Chat mode: each side drops its own outgoing messages with that
+  probability (silently; message is just not sent).
+
+8.6 Connection close (4-way)
+  Initiator: FIN -> waits for ACK -> waits for peer FIN -> final ACK.
+  Responder: on FIN sends ACK then its own FIN, waits up to ~2 s for the
+  final ACK. Timeouts end each wait; nothing is retransmitted.
+  In file mode the client always initiates. In chat mode either side can.
+
+8.7 Chat
+  Files: client.c / server.c chat branches (same structure on both sides).
+  Loop: select() on stdin (fd 0) and the socket with a 1 s timeout.
+    - stdin line "/quit..." -> "Initiating disconnect..." and run the
+      4-way close as initiator.
+    - stdin EOF (Ctrl-D) -> "Disconnecting..." and same close.
+    - other line -> unless should_drop, sendmsg(header flags=0 + line).
+    - socket packet with FIN -> act as close responder, then end.
+    - socket packet with no SYN/ACK/FIN/FILENAME flags -> print payload.
+    - socket packet shorter than the header -> printed as raw text.
+  Ends with "Chat session ended.".
+
+8.8 MD5 verification
+  server.c calculate_md5(), OpenSSL MD5_* functions; printed after the
+  file is closed.
+
+8.9 Logging
+  See section 11.
+
+
+================================================================================
+9. WORKFLOWS AND SEQUENCE DIAGRAMS
+================================================================================
+
+9.1 File transfer, full session
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant S as server
+    C->>S: SYN seq=x
+    S->>C: SYN|ACK seq=y ack=x+1
+    C->>S: ACK seq=x+1 ack=y+1
+    C->>S: FILENAME seq=x+1 "<output_file>"
+    loop until all packets acked
+        C->>S: DATA seq=x+1+i*1024 (up to 10 in flight)
+        S->>C: ACK ack=expected_seq win=8192
+        Note over C: unacked + 500 ms -> TIMEOUT, RETX
+    end
+    C->>S: FIN seq=m
+    S->>C: ACK ack=m+1
+    S->>C: FIN seq=y+1
+    C->>S: ACK ack=y+2
+    Note over S: write done, print MD5
+```
+
+9.2 Loss and recovery (server drops a packet)
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant S as server
+    C->>S: DATA seq=A
+    C-xS: DATA seq=B (dropped by should_drop)
+    C->>S: DATA seq=C
+    S->>C: ACK ack=B  (A written)
+    S->>C: ACK ack=B  (C buffered out of order)
+    Note over C: 500 ms passes for B
+    C->>S: RETX DATA seq=B
+    S->>C: ACK ack=D  (B written, then buffered C)
+```
+
+9.3 Chat close started by the client
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant S as server
+    C->>S: FIN seq=x+1   (/quit typed)
+    S->>C: ACK ack=x+2
+    S->>C: FIN seq=y+2
+    C->>S: ACK ack=y+3
+```
+
+
+================================================================================
+10. CONFIGURATION AND ENVIRONMENT VARIABLES
+================================================================================
+
+Environment variables
+  RUDP_LOG   optional. If set to any value, open_log() creates
+             client_log.txt / server_log.txt in the current directory.
+             Example: RUDP_LOG=1
+
+Command-line configuration
+  server: <port>, optional --chat, optional loss_rate (0.0-1.0)
+  client: <srv_ip> <srv_port>, then either <input_file> <output_file>
+          [loss_rate] or --chat [loss_rate]
+
+Compile-time constants
+  sham.h    : SHAM_DATA_MAXLEN 1024, SHAM_DEFAULT_WINDOW 8192, flag values
+  client.c  : MAX_INFLIGHT 10; retransmission timeout 500 ms in is_timeout()
+  server.c  : RECV_BUF_SLOTS 128
+  both      : close waits of ~5 s (initiator) and ~2 s (responder);
+              select steps of 100 ms; chat select timeout 1 s
+
+Build configuration: Makefile (CC, CFLAGS, LDFLAGS).
+
+
+================================================================================
+11. ERROR HANDLING AND LOGGING
+================================================================================
+
+Error handling
+  - socket/bind/fopen/malloc/realloc failures: perror() then exit(1).
+  - Bad arguments / invalid IP: message on stderr, exit(1).
+  - recvfrom results shorter than a header (including -1) are ignored.
+  - select() EINTR in chat loops is retried; other select errors end chat.
+  - Unmatched or unexpected packets during handshake/close are skipped.
+  - Return values of sendto/sendmsg are not checked.
+
+Logging (logging.h)
+  - Enabled only when RUDP_LOG is set.
+  - Line format: "[YYYY-MM-DD HH:MM:SS.uuuuuu] [LOG] <event>", flushed
+    after each line.
+  - Events written by the code:
+      client: SND SYN, RCV SYN-ACK, SND ACK FOR SYN, SND FILENAME,
+              SND DATA SEQ/LEN, TIMEOUT SEQ, RETX DATA SEQ/LEN, RCV ACK,
+              FLOW WIN UPDATE, SND FIN, RCV ACK FOR FIN, RCV FIN,
+              SND ACK FOR FIN
+      server: RCV SYN, SND SYN-ACK, RCV ACK FOR SYN, RCV FILENAME,
+              RCV DATA SEQ/LEN, DROP DATA SEQ, SND ACK=.. WIN=..,
+              RCV FIN, SND ACK FOR FIN, SND FIN, RCV ACK
+  - Console (stdout) also prints handshake and close steps.
+
+
+================================================================================
+12. SECURITY
+================================================================================
+
+There are no security mechanisms; this is a protocol exercise.
+Observed gaps (from the code):
+  - No authentication: the server accepts the first SYN from any host.
+  - Packets are not checked against the client address after the
+    handshake (recvfrom overwrites the stored address on every receive).
+  - The filename from the network is used directly in fopen(); a name
+    containing "../" or an absolute path writes outside the server's
+    directory.
+  - No encryption or integrity check of packets (MD5 is only printed at
+    the end, not used to validate).
+  - Initial sequence numbers come from rand() seeded with time(0).
+
+
+================================================================================
+13. BUILD, SETUP AND RUNNING
+================================================================================
+
+Prerequisites
+  - Linux (POSIX sockets), gcc, make
+  - OpenSSL development headers and libcrypto (e.g. libssl-dev)
+
+Build
+  cd networking
+  make            # builds ./client and ./server
+  make clean      # removes binaries, logs and recv_file.tmp
+
+Run a file transfer (two terminals)
+  ./server 8080 0.1                                   # 10% data loss
+  ./client 127.0.0.1 8080 input.bin received.bin
+  md5sum input.bin        # compare with the server's "MD5:" line
+
+Run chat
+  ./server 8080 --chat
+  ./client 127.0.0.1 8080 --chat
+  type lines; "/quit" or Ctrl-D to close
+
+With logs
+  RUDP_LOG=1 ./server 8080
+  RUDP_LOG=1 ./client 127.0.0.1 8080 input.bin received.bin
+
+Start the server first: the client sends its SYN only once.
+
+
+================================================================================
+14. TESTING
+================================================================================
+
+No test framework or test files exist in this project.
+Manual check performed on 2026-12-17 after the latest code changes: a
+300,000-byte random file sent over 127.0.0.1 with server loss_rate 0.1;
+the server's MD5 matched md5sum of the input. Chat mode was not re-tested
+in that check.
+
+
+================================================================================
+15. DESIGN DECISIONS
+================================================================================
+
+Visible in the code:
+  - TCP-like design: byte-based sequence numbers, cumulative ACKs,
+    SYN/FIN handshakes, advertised window.
+  - Selective-repeat style sender: each packet has its own timer and only
+    timed-out packets are resent (not go-back-N), and the receiver buffers
+    out-of-order packets.
+  - Single-threaded event loops built on select() with short timeouts.
+  - Whole input file loaded into memory before sending, which simplifies
+    retransmission (any packet can be resent from memory).
+  - sendmsg with iovecs to send header and payload without copying them
+    into one buffer.
+  - Header-only logging module shared by both programs.
+  - Client and server duplicate some code (should_drop, chat loop, close
+    functions) rather than sharing a common source file.
+
+
+================================================================================
+16. KNOWN ISSUES AND LIMITATIONS
+================================================================================
+
+  - Control packets (SYN, SYN-ACK, handshake ACK, FILENAME, FIN, final ACK)
+    are not retransmitted. Loss of SYN/SYN-ACK/ACK or FILENAME blocks a
+    side forever. Simulated loss only drops DATA, so this does not occur
+    during loss tests, only on real loss.
+  - The window advertised by the server is constant (8192).
+  - Client loss_rate is ignored in file mode.
+  - Chat messages are unreliable (no ACK/retransmit) and carry seq=0.
+  - Header fields are not converted to network byte order.
+  - The client's FIN sequence number is seq_base + pkt_count*1024, which
+    is larger than the real end of data when the last packet is shorter.
+    Both sides still agree, so the close works.
+  - Out-of-order packets are dropped if all 128 buffer slots are used
+    (not reachable with a 10-packet window, but not guarded).
+  - Retransmission with 500 ms fixed timeouts makes high-loss transfers
+    slow: in a manual run at 20% loss, about 2 MB arrived in 2 minutes.
+  - Whole file kept in client memory.
+  - Server handles a single connection, then exits.
+  - OpenSSL MD5_* functions are deprecated since OpenSSL 3.0 (warning is
+    suppressed in the Makefile).
+  - No TODO or FIXME comments exist in the source.
+
+
+================================================================================
+17. SUGGESTED IMPROVEMENTS (NOT IMPLEMENTED)
+================================================================================
+
+High priority
+  - Retransmit SYN, FILENAME and FIN with timeouts.
+  - Sanitize the received filename (reject "/" and "..").
+Protocol
+  - Use htonl/htons for header fields.
+  - Advertise the real free receive-buffer space as the window.
+  - Apply the client loss_rate to outgoing data or remove the argument.
+  - Use the exact byte count for the FIN sequence number.
+Code quality
+  - Move shared code (should_drop, chat loop, close) into a common file.
+  - Replace MD5_* with the OpenSSL EVP digest API.
+Testing
+  - Add a script that runs server + client at several loss rates and
+    compares md5sum output.
+
+
+================================================================================
+18. COMMAND REFERENCE
+================================================================================
+
+  make                         build client and server
+  make client | make server    build one program
+  make clean                   remove binaries, logs, recv_file.tmp
+  ./server <port> [--chat] [loss_rate]
+  ./client <ip> <port> <in_file> <out_file> [loss_rate]
+  ./client <ip> <port> --chat [loss_rate]
+  RUDP_LOG=1 <command>         enable log files
+
+No lint, format, test, install or deploy commands exist in the project.
+
+
+================================================================================
+19. FILE DEPENDENCIES
+================================================================================
+
+```mermaid
+flowchart TD
+    MK[Makefile] --> CB[client binary]
+    MK --> SB[server binary]
+    CC[client.c] --> CB
+    SC[server.c] --> SB
+    CC --> SH[sham.h]
+    CC --> LH[logging.h]
+    SC --> SH
+    SC --> LH
+    SC --> OSSL[OpenSSL libcrypto: MD5]
+    CC -. "includes openssl/md5.h, does not use it" .-> OSSL
+```
+
+  - Changing sham.h (header layout, flags, sizes) affects both programs;
+    both must be rebuilt together because they exchange raw structs.
+  - logging.h is used by both and decides the log file behaviour.
+  - client.c links -lcrypto and includes <openssl/md5.h> but calls no
+    OpenSSL function.
+
+
+================================================================================
+20. SUMMARY
+================================================================================
+
+What it is: a TCP-like reliable transport (S.H.A.M.) over UDP, written in
+C, with a file-transfer mode and a chat mode.
+Implemented: 3-way handshake, sliding window (10 packets, 1024 B each),
+cumulative ACKs, 500 ms per-packet retransmission, receiver reordering,
+window check, 4-way close, simulated loss, MD5 output, optional logs.
+Technologies: C, gcc, make, POSIX UDP sockets, select(), OpenSSL libcrypto
+(MD5 only).
+Run: "make", then "./server <port> [loss]" and
+"./client <ip> <port> <in> <out>".
+Read first: sham.h (packet format), then client.c main (sender), then
+server.c main (receiver), then logging.h.
+Needs work: reliability of control packets, real flow-control window,
+filename sanitization, network byte order.

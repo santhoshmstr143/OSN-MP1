@@ -1,5 +1,5 @@
 CC=gcc
-CFLAGS=-Wall -Wextra -O2 -std=c99 -g
+CFLAGS=-Wall -Wextra -O2 -std=gnu99 -g -Wno-deprecated-declarations
 LDFLAGS=-lcrypto
 
 all: client server
