@@ -1,0 +1,832 @@
+================================================================================
+                    SHELL (OSN-MP1 / shell) — TECHNICAL DOCUMENTATION
+================================================================================
+
+Scope: this document covers the `shell/` directory, which is the project root
+for this file. Everything here comes from reading the source files listed in
+Section 4. Test results in Section 13 come from actually running the
+project's test script (shell.tcl) on 2026-12-17.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+ 1. Project Overview
+ 2. Technology Stack
+ 3. Architecture
+ 4. Folder and File Structure (file-by-file)
+ 5. Core Implementation
+    5.1 Main loop (src/main.c: main)
+    5.2 Syntax validation (src/parser.c)
+    5.3 Command dispatcher (src/main.c: run_shell_command)
+    5.4 External command execution and pipelines (src/executor.c)
+    5.5 Background jobs (src/bg_jobs.c)
+    5.6 Signal handling (src/signals.c)
+    5.7 Prompt (src/prompt.c)
+ 6. Feature-by-Feature Documentation
+ 7. Global State and Data Structures
+ 8. Environment Variables and Configuration
+ 9. Workflows and Data Flow (with diagrams)
+10. Error Handling and Messages
+11. Security Implementation
+12. Installation, Build and Run
+13. Testing
+14. Design Decisions and Patterns
+15. Known Issues and Limitations
+16. Future Improvements (SUGGESTIONS ONLY — not implemented)
+17. Developer Command Reference
+18. File Dependency Relationships
+19. Final Summary
+
+Sections that do not apply to this project are left out on purpose: there is
+no frontend, HTTP backend/API, database, authentication, third-party
+integration, deployment or CI/CD configuration.
+
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+Name
+  Executable: shell.out (built by the Makefile in this directory). The
+  repository is OSN-MP1; this project is its `shell/` component. The parent
+  repository also has `xv6/`, `networking/`, `autograder_logs*/` and
+  `llm_completions/`, which this document does not cover.
+
+In simple terms
+  This is a small Unix command-line shell written in C. It prints a prompt,
+  reads a line you type, checks its syntax, and then either runs a built-in
+  command (such as `hop` to change directory or `reveal` to list files) or
+  starts an ordinary program (such as `ls` or `cat`). It supports
+  input/output redirection, pipes, `;`-separated command sequences,
+  background jobs with `&`, job control (`fg`, `bg`, `activities`, Ctrl-C,
+  Ctrl-Z), sending signals (`ping`), and a persistent history of the last 15
+  commands (`log`).
+
+Technically
+  A single-process, single-threaded C99 program for POSIX/Linux. It uses
+  fork/execvp/waitpid for process creation, pipe/dup2 for pipes and
+  redirection, process groups (setpgid) and sigaction for job control, and a
+  file in $HOME for history.
+
+Type of application
+  Interactive command-line program (TUI-less REPL), run in a terminal.
+
+Purpose and target users
+  A course mini-project (repository name OSN-MP1; the test file shell.tcl
+  checks the exact output strings the assignment expects). Users are the
+  student developer and the automated grader. The specific assignment brief
+  is Not identified in the current codebase.
+
+Current status
+  Builds with no warnings under -Wall -Wextra -Werror. The bundled test
+  suite gives 78 passed / 2 failed out of 80 (see Section 13).
+  The `&&` operator is tokenized but rejected by the parser (Section 15).
+
+
+================================================================================
+2. TECHNOLOGY STACK
+================================================================================
+
+Only the items below are used by the project.
+
++----------------------+-----------------------------------------------------+
+| Technology           | Where / why                                         |
++----------------------+-----------------------------------------------------+
+| C (C99)              | All source code (src/*.c, include/*.h). Set with    |
+|                      | -std=c99 in Makefile.                               |
+| POSIX / XSI APIs     | -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 in    |
+|                      | Makefile (each .c also defines _POSIX_C_SOURCE).    |
+|                      | Used: fork, execvp, waitpid, pipe, dup, dup2, open, |
+|                      | close, chdir, getcwd, setpgid, getpgrp, tcsetpgrp,  |
+|                      | kill, sigaction, signal, opendir/readdir/closedir,  |
+|                      | gethostname, getlogin, access, isatty, strtok_r.    |
+| C standard library   | stdio, stdlib, string, ctype (parsing, I/O, qsort,  |
+|                      | strtol, atoi, malloc/free).                         |
+| GCC                  | Compiler named in Makefile (CC = gcc). Version on   |
+|                      | the inspected machine: gcc 13.3.0; the project does |
+|                      | not pin a version.                                  |
+| GNU Make             | Build system (Makefile: targets all, clean).        |
+| Expect (Tcl)         | Test harness: shell.tcl (#!/usr/bin/expect -f).     |
+|                      | Drives shell.out through a pseudo-terminal and      |
+|                      | matches its output.                                 |
++----------------------+-----------------------------------------------------+
+
+No external libraries are linked (the link line is plain `gcc ... -o
+shell.out <objects>`). There is no package manager.
+
+
+================================================================================
+3. ARCHITECTURE
+================================================================================
+
+3.1 Overall structure
+
+The program is a classic read-eval loop split into modules:
+
+  main.c        — REPL loop + central command dispatcher (run_shell_command)
+  parser.c      — tokenizer + recursive-descent grammar checker (validates only)
+  intrinsics.c  — built-ins: hop, reveal, log (+ history persistence)
+  executor.c    — fork/exec of external commands and pipelines
+  bg_jobs.c     — background job table and reaping
+  signals.c     — SIGINT/SIGTSTP/SIGCHLD handlers
+  prompt.c      — prompt rendering
+
+Important: the parser only VALIDATES syntax (returns 0 or -1). It does not
+build a syntax tree. Actual execution splits the line again: on ';' with
+strtok_r in main(), then on whitespace with tokenize_input_to_argv() in
+run_shell_command().
+
+3.2 High-level diagram
+
+```mermaid
+flowchart TD
+    U[User / terminal] -->|line via fgets| M[main loop<br/>src/main.c]
+    M --> CB[check_bg_jobs<br/>src/bg_jobs.c]
+    M --> P[print_prompt<br/>src/prompt.c]
+    M --> V[parse_command<br/>src/parser.c]
+    V -->|valid, or first word is hop/reveal/log| S[split on ';' strtok_r]
+    S --> R[run_shell_command<br/>src/main.c]
+    R -->|hop / reveal / log| I[src/intrinsics.c]
+    R -->|activities / ping / fg / bg| J[inline in main.c + bg_jobs.c]
+    R -->|reveal ... pipe| ER[execute_reveal_in_pipeline<br/>src/executor.c]
+    R -->|single external cmd| EX[execute_external_command]
+    R -->|cmd pipe cmd ...| EP[execute_multi_command_pipeline]
+    I -->|log execute N| R
+    I <--> H[(~/.shell_history)]
+    SIG[signals.c handlers] -.forward SIGINT/SIGTSTP.-> FG[foreground process group]
+```
+
+3.3 Process model
+- Every external command is fork()ed and put in its own process group
+  (setpgid(0,0) in the child and setpgid(pid,pid) in the parent, so the race
+  between them does not matter).
+- The shell stores the foreground child's pid in `fg_pid`. Ctrl-C and Ctrl-Z
+  reach the shell, and its handlers forward SIGINT/SIGTSTP to the group
+  `-fg_pid`.
+- Built-ins hop/log/activities/ping/fg/bg run inside the shell process.
+  `reveal` runs in-process, except in a pipeline, where it runs in a forked
+  child.
+
+
+================================================================================
+4. FOLDER AND FILE STRUCTURE
+================================================================================
+
+shell/
+├── Makefile              build rules (essential)
+├── shell.tcl             Expect test suite (test tooling)
+├── info.txt              this document
+├── include/
+│   ├── bg_jobs.h
+│   ├── executor.h
+│   ├── intrinsics.h
+│   ├── parser.h
+│   ├── prompt.h
+│   └── signals.h
+└── src/
+    ├── main.c            entry point
+    ├── parser.c
+    ├── intrinsics.c
+    ├── executor.c
+    ├── bg_jobs.c
+    ├── signals.c
+    └── prompt.c
+
+Generated (not committed; removed by `make clean`): src/*.o, shell.out.
+Generated by tests: .test/ (temp dir, removed by shell.tcl's cleanup).
+Generated at runtime: $HOME/.shell_history.
+
+Several files have comment markers
+"// ############## LLM Generated Code Begins/Ends ##############"
+around particular functions. These label code provenance (course policy);
+they have no effect at runtime.
+
+--- Makefile (essential) ---
+  CC = gcc
+  CFLAGS = -Wall -Wextra -Werror -std=c99 -D_POSIX_C_SOURCE=200809L
+           -D_XOPEN_SOURCE=700 -Iinclude
+  SRC lists all 7 .c files; OBJ = .o of each; TARGET = shell.out.
+  Targets: all (default) -> shell.out; clean -> rm objects and binary.
+  Header dependencies are not declared, so after editing a .h, run
+  `make clean && make`.
+
+--- shell.tcl (test tooling) ---
+  Expect script with 814 lines. It spawns ./shell.out (running `make all`
+  first if the binary is missing), matches the prompt regex
+  "<USER@HOSTNAME:[^>]+> ", runs grouped tests and prints pass/fail counts.
+  Exits 1 if any test fails. See Section 13.
+
+--- src/main.c (essential, entry point) ---
+  int tokenize_input_to_argv(char *input, char *argv[], int max_args)
+      Splits a string in place on " \t\r\n" with strtok, NULL-terminates
+      argv, and returns argc (at most max_args-1). intrinsics.c also
+      declares and uses it.
+  void run_shell_command(char *cmd, const char *home_dir)
+      Dispatcher for one ';'-separated command (Section 5.3). Implements
+      activities, ping, fg and bg inline.
+  int main(void)
+      Startup and REPL (Section 5.1).
+  Interacts with: every header.
+
+--- src/parser.c (essential) ---
+  Types: token_type_t (NAME, PIPE, AMPERSAND, AND, SEMICOLON,
+         INPUT_REDIRECT, OUTPUT_REDIRECT, APPEND_REDIRECT, END, INVALID),
+         token_t {type, value[256]}, parser_state_t {tokens[1024], count, cur}.
+  int tokenize_input(const char*, parser_state_t*)   — lexer
+  parse_atomic / parse_cmd_group / parse_shell_cmd   — grammar
+  int parse_command(const char *input)               — public API (parser.h)
+  Static helpers: skip_whitespace, is_name_char, current_token,
+  advance_token, match_token, consume_token.
+
+--- src/intrinsics.c (essential) ---
+  Built-ins and history:
+  hop_command, reveal_command, log_command, intrinsics_log_store_command,
+  set_shell_home_dir, get_previous_dir, has_previous_dir.
+  Static: init_log_file, save_log_to_file, update_previous_dir,
+  log_command_store, safe_chdir, compare_strings.
+  Static state: previous_dir[PATH_MAX], has_previous, command_log[15][1024],
+  log_count, log_start, last_command, log_file_path, log_initialized,
+  shell_home_dir.
+
+--- src/executor.c (essential) ---
+  execute_external_command        — one command + optional < / > / >>
+  execute_multi_command_pipeline  — N commands joined by pipes
+  execute_reveal_in_pipeline      — `reveal ... | cmd`
+  execute_two_command_pipeline    — declared and defined, but NOT CALLED
+                                    anywhere (unused/legacy).
+  There is also a commented-out older execute_multi_command_pipeline
+  (legacy, dead code).
+
+--- src/bg_jobs.c (essential) ---
+  Globals: bg_jobs[100], bg_job_count, next_job_number, fg_pid.
+  bg_job_add, bg_job_remove, find_job_by_number, find_job_by_pid
+  (find_job_by_pid is defined but not called), check_bg_jobs.
+
+--- src/signals.c (essential) ---
+  sigint_handler, sigtstp_handler, sigchld_handler,
+  install_signal_handlers, global `volatile sig_atomic_t sigchld_received`.
+
+--- src/prompt.c (essential) ---
+  print_prompt(home_dir) — prints "<user@host:path> ".
+
+--- include/*.h ---
+  bg_jobs.h    bg_job struct, MAX_BG_JOBS=100, MAX_CMD_LEN=1024, externs,
+               job function prototypes.
+  executor.h   prototypes of the four executor functions.
+  intrinsics.h built-in prototypes, run_shell_command prototype,
+               MAX_CMD_LEN=1024.
+  parser.h     parse_command prototype.
+  prompt.h     print_prompt prototype.
+  signals.h    extern fg_pid, handler prototypes.
+  MAX_CMD_LEN is defined in both bg_jobs.h and intrinsics.h, and again in
+  intrinsics.c, all with the same value 1024.
+
+
+================================================================================
+5. CORE IMPLEMENTATION
+================================================================================
+
+5.1 Main loop — src/main.c: main()
+  1. Prints "[DEBUG SHELL START DIRECTORY]: <cwd>" (a debug line kept in the
+     code).
+  2. home_dir = getcwd(). The directory the shell starts in becomes "~"
+     (NOT $HOME). This is passed to set_shell_home_dir().
+  3. install_signal_handlers().
+  4. Loop:
+     a. check_bg_jobs() reports finished/stopped background jobs.
+     b. print_prompt(home_dir).
+     c. fgets into a 1024-byte buffer.
+        - EOF on a TTY (Ctrl-D): SIGKILL every job whose state is
+          "Running", print "logout", exit(0).
+        - EOF otherwise (piped input): leave the loop, return 0.
+        - A line longer than the buffer: discard the rest of the line and
+          print "Input too long!".
+     d. Strip the newline. Skip empty lines.
+     e. parse_command(input). On failure, print "Invalid Syntax!" and
+        continue, UNLESS the first word is hop, reveal or log (those always
+        run, so their own argument checks give the error message).
+     f. Split on ';' with strtok_r, trim spaces/tabs, and call
+        run_shell_command(cmd, home_dir) for each non-empty piece.
+
+5.2 Syntax validation — src/parser.c
+  Lexer (tokenize_input): skips whitespace. Recognises "&&", ">>", "|", "&",
+  ";", "<", ">". A NAME is a run of characters other than \0 & > < ; | and
+  whitespace (max 255 chars; a longer word is split into several tokens).
+  At most 1023 tokens plus END.
+  Grammar implemented (recursive descent):
+
+      shell_cmd := cmd_group ( ';' cmd_group )* [';'] ['&'] END
+      cmd_group := atomic ( '|' atomic )*
+      atomic    := NAME ( NAME | '<' NAME | ('>'|'>>') NAME )*
+
+  parse_command also rejects lines that start with | && & < > >>.
+  Effects of this grammar:
+   - "a ; b &" is valid; "&" is allowed only once, at the very end.
+   - "a & b" is invalid ("Invalid Syntax!").
+   - "a && b" is invalid: TOKEN_AND is produced but no rule accepts it.
+   - A trailing ';' is allowed.
+   - Quotes are not special: `echo "a b"` passes "a and b" as two words
+     including the quote characters.
+
+5.3 Command dispatcher — src/main.c: run_shell_command(cmd, home_dir)
+  Order of operations:
+   1. Copy cmd to a 1024-byte buffer and tokenize it on whitespace (max 99
+      args). This tokenizer splits on whitespace only, so operators must be
+      surrounded by spaces when they run (e.g. "ls|wc" is valid to the
+      parser but executes as a single word "ls|wc").
+   2. A trailing "&" sets background=1 and is removed.
+   3. Pre-checks: for each "<", the file must exist and be readable
+      (access R_OK), else print "No such file or directory" and stop. Every
+      ">"/">>" target is opened (created/truncated) in order, so with several
+      output redirects all files are created but only the last receives
+      output. Failure prints "Unable to create file for writing".
+   4. Extract the LAST input_file / output_file / append flag, remove the
+      redirect tokens, then compact argv and recompute argc.
+   5. Dispatch:
+        reveal + "|" present     -> execute_reveal_in_pipeline (logged)
+        hop                      -> hop_command (logged)
+        reveal                   -> reveal_command, with stdin/stdout
+                                    temporarily dup2'ed for redirects (logged)
+        log                      -> log_command (never logged)
+        activities               -> list jobs (not logged)
+        ping <pid> <sig>         -> kill (not logged)
+        fg [job#] / bg [job#]    -> job control (not logged)
+        otherwise external:
+          one command   -> execute_external_command; background -> add job
+                           and print "[job#] pid"; foreground -> wait with
+                           WUNTRACED, and on stop add a "Stopped" job and
+                           print "\n[job#] Stopped <name>"; logged only
+                           when foreground
+          pipeline      -> split argv at "|" (max 10 commands, else "Too many
+                           commands in pipeline"; empty segment -> "Invalid
+                           Syntax!"), execute_multi_command_pipeline (logged)
+  Notes: a background pipeline is NOT supported. The background flag is
+  used only on the single-command path, so a pipeline ending in "&" runs in
+  the foreground. The redirects of a pipeline apply to its first command
+  (input) and last command (output).
+
+5.4 External execution — src/executor.c
+  execute_external_command(argv, in, out, append):
+    fork; the child opens and dup2s in/out (out mode 0666 & umask,
+    O_TRUNC or O_APPEND), setpgid(0,0), execvp. On exec failure it prints
+    "Command not found!" and exits with _exit(127). The parent calls
+    setpgid and returns the pid (or -1 if fork fails, with perror).
+  execute_multi_command_pipeline(cmds, count, in, out, append):
+    For each stage, create a pipe (except for the last stage) and fork. The
+    child connects stdin to fd_in (or to `in` for stage 0) and stdout to the
+    pipe (or to `out` for the last stage), then setpgid(0,0) and execvp.
+    The parent closes used fds, then waits for all pids. If pipe or fork
+    fails, it closes the open fds and waits for the children already
+    started. Each stage gets its own process group, and fg_pid is not set,
+    so Ctrl-C/Ctrl-Z are not forwarded to pipelines.
+  execute_reveal_in_pipeline(argc, argv, home, in, out, append):
+    Arguments before the first "|" go to reveal. Child 1 runs
+    reveal_command with stdout set to the pipe. Child 2 execs the command
+    after "|" with stdin set to the pipe and the optional output redirect.
+    Only ONE command after reveal is supported. Anything after a second "|"
+    is passed to child 2 as literal arguments.
+
+5.5 Background jobs — src/bg_jobs.c
+  Job record (bg_job): pid, job_number, command_line[1024], state[16]
+  ("Running" or "Stopped"). Fixed table of 100. Job numbers come from
+  next_job_number, which only ever increases.
+  check_bg_jobs(): called at the start of each loop iteration and by
+  `activities`. For each job, it calls waitpid(pid, WNOHANG|WUNTRACED|
+  WCONTINUED):
+    exited 0       -> "<name> with pid <pid> exited normally", remove
+    exited non-0 / killed by signal -> "... exited abnormally", remove
+    stopped        -> state "Stopped";  continued -> state "Running"
+    waitpid error  -> remove silently
+  <name> is the first word of the stored command line.
+  The SIGCHLD handler only sets `sigchld_received = 1`. Nothing reads this
+  flag. check_bg_jobs resets it to 0, and reaping is done by polling at the
+  prompt. Notifications therefore appear only when the next prompt is
+  printed.
+
+5.6 Signals — src/signals.c
+  SIGINT  -> sigint_handler:  if fg_pid > 0, kill(-fg_pid, SIGINT)
+  SIGTSTP -> sigtstp_handler: if fg_pid > 0, kill(-fg_pid, SIGTSTP)
+  SIGCHLD -> sigchld_handler: sets the flag
+  All three use SA_RESTART. SIGQUIT is ignored (SIG_IGN). The shell itself
+  survives Ctrl-C and Ctrl-Z. Children are not given the terminal with
+  tcsetpgrp: the shell only calls tcsetpgrp(STDIN, getpgrp()) after a
+  foreground job stops.
+
+5.7 Prompt — src/prompt.c
+  "<USER@HOST:PATH> ". USER comes from getlogin() ("unknown" on failure).
+  HOST comes from gethostname(). PATH is getcwd(), with home_dir replaced by
+  "~" when cwd equals home_dir or is below it (checked at a '/' boundary).
+
+
+================================================================================
+6. FEATURE-BY-FEATURE DOCUMENTATION
+================================================================================
+
+F1. hop (change directory) — intrinsics.c: hop_command
+    `hop`                 -> chdir(home_dir); clears the previous directory
+    `hop a b c`           -> processes each argument left to right:
+        "~"   -> home_dir (clears the previous directory)
+        "."   -> no-op
+        ".."  -> parent (records the previous directory)
+        "-"   -> swap with previous_dir if one is set; otherwise silently
+                 does nothing
+        path  -> chdir(path) (records the previous directory)
+    Error: "No such directory!" (per failing argument; processing continues).
+    Logged to history.
+
+F2. reveal (list directory) — intrinsics.c: reveal_command
+    Flags: any argument starting with '-' (other than a lone "-") is a flag
+    group; letters a and l are recognised, others are ignored
+    (`-la`, `-a -l`, `-al` all work).
+    -a : include names starting with '.'
+    -l : one name per line (otherwise space-separated on one line). -l does
+         NOT show file details.
+    Target: none/"." = cwd, "~" = home_dir, ".." = parent of cwd (string
+    operation), "-" = previous directory ("No such directory!" if unset),
+    otherwise the given path.
+    More than one target -> "reveal: Invalid Syntax!".
+    Entries are sorted with strcmp (byte order, so uppercase comes before
+    lowercase); at most 1024 entries.
+    Errors: "No such directory!". Supports < > >> and `reveal ... | cmd`.
+    Logged.
+
+F3. log (history) — intrinsics.c: log_command, log_command_store
+    Storage: circular buffer of 15 entries, persisted to $HOME/.shell_history
+    (or ./.shell_history if HOME is unset). The file is loaded lazily on
+    first use and rewritten in full after every change (mode 0600, symlinks
+    refused with O_NOFOLLOW).
+    Stored: each ';'-piece that ran hop, reveal, a foreground external
+    command or a pipeline. Not stored: commands starting with the word
+    "log", an exact repeat of the previous entry, background commands,
+    activities/ping/fg/bg, and commands rejected before running.
+    `log`             -> prints entries oldest to newest
+    `log purge`       -> clears memory and file
+    `log execute N`   -> runs the N-th MOST RECENT entry (1 = newest) through
+                         run_shell_command. Nested log execute is refused.
+    Errors: "log: Invalid Syntax!", or "Invalid Syntax!" for an out-of-range N.
+
+F4. External commands — executor.c
+    Any other word is run through execvp (which searches PATH).
+    Unknown command -> "Command not found!".
+
+F5. Redirection: <, >, >>
+    See 5.3 steps 3–4. Messages: "No such file or directory",
+    "Unable to create file for writing". Works for external commands,
+    reveal and pipelines. For other built-ins (hop, log, activities, ping,
+    fg, bg) redirect targets are created/checked, but those built-ins'
+    output is NOT redirected.
+
+F6. Pipes
+    External | external | ... (up to 10). `reveal ... | one-command`.
+    Other built-ins (hop, log, activities, ...) cannot appear in a pipeline:
+    a built-in name in a later stage is passed to execvp, and one in the
+    first stage is dispatched as a built-in with the pipe ignored.
+
+F7. Sequencing with ';'
+    Each piece runs in order, whatever the previous piece's result.
+
+F8. Background execution '&'
+    A single external command ending in '&' starts in the background, gets
+    a job entry, and prints "[job#] pid". Completion is reported at the next
+    prompt (5.5).
+
+F9. activities — main.c
+    Reaps jobs, then sorts the job table in place by first word (byte
+    order) and prints "[pid] : <command line> - <Running|Stopped>".
+
+F10. ping <pid> <signal> — main.c
+    Validates both numbers (strtol; pid > 0; signal >= 0) and sends
+    signal % 32.
+    Messages: "Invalid syntax!", "No such process found",
+    "Sent signal <sig> to process with pid <pid>" (prints the value the user
+    entered, before % 32).
+
+F11. fg [job#] — main.c
+    No argument = most recently added job. Prints the command line, sends
+    SIGCONT if the job is Stopped, removes it from the table, sets fg_pid
+    and waits with WUNTRACED. If it stops again, it is re-added as
+    "Stopped" with its original command line. "No such job" if not found.
+
+F12. bg [job#] — main.c
+    Sends SIGCONT to a Stopped job, marks it Running, and prints
+    "[job#] <cmd> &". Messages: "Job already running", "No such job".
+
+F13. Ctrl-C / Ctrl-Z / Ctrl-D — see 5.6 and 5.1.
+
+
+================================================================================
+7. GLOBAL STATE AND DATA STRUCTURES
+================================================================================
+(There is no database. All state is in memory, plus the history file.)
+
+  bg_jobs.c : bg_job bg_jobs[100]; int bg_job_count; int next_job_number=1;
+              volatile pid_t fg_pid = -1   (read by signal handlers)
+  signals.c : volatile sig_atomic_t sigchld_received
+  intrinsics.c (static): history ring buffer command_log[15][1024] with
+              log_start/log_count; last_command; previous_dir + has_previous;
+              shell_home_dir; log_file_path; log_initialized
+  History file format: plain text, one command per line, oldest first,
+              at most 15 lines.
+
+
+================================================================================
+8. ENVIRONMENT VARIABLES AND CONFIGURATION
+================================================================================
+
+  Read by the shell:
+    HOME  optional. Location of .shell_history. Also the fallback home for
+          `log execute` if shell_home_dir is empty (it is always set at
+          startup). It is NOT used as "~"; "~" is the startup directory.
+    PATH  used implicitly by execvp.
+  Read by shell.tcl (tests):
+    VERBOSE   optional; if set, shows the shell's raw output
+    USER, HOSTNAME  optional; used to build the expected prompt regex
+                    (defaults: `id -un`, `hostname`)
+
+  Compile-time limits (source constants): input line 1024 bytes;
+  MAX_CMD_LEN 1024; 99 args per command; 10 pipeline stages;
+  100 background jobs; 15 history entries; 1024 reveal entries;
+  parser: 1023 tokens, 255-char token.
+  No .env or config files exist.
+
+
+================================================================================
+9. WORKFLOWS AND DATA FLOW
+================================================================================
+
+9.1 Foreground external command ("cat < in.txt > out.txt")
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant M as main()
+    participant P as parse_command
+    participant R as run_shell_command
+    participant E as execute_external_command
+    participant C as child
+    U->>M: line (fgets)
+    M->>P: validate
+    P-->>M: 0
+    M->>R: "cat < in.txt > out.txt"
+    R->>R: tokenize, access(in.txt), open/trunc out.txt, strip redirects
+    R->>E: argv=[cat], in, out
+    E->>C: fork
+    C->>C: dup2 in/out, setpgid, execvp(cat)
+    R->>R: fg_pid=pid; waitpid(WUNTRACED)
+    C-->>R: exit
+    R->>R: fg_pid=-1; log store
+    M->>M: check_bg_jobs, prompt
+```
+
+9.2 Background job lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running: cmd & (bg_job_add)
+    Running --> Stopped: SIGSTOP/SIGTSTP (seen by check_bg_jobs)
+    Stopped --> Running: bg N / SIGCONT
+    Running --> Foreground: fg N
+    Stopped --> Foreground: fg N (SIGCONT)
+    Foreground --> Stopped: Ctrl-Z (re-added)
+    Foreground --> [*]: exits
+    Running --> [*]: exits (message at next prompt)
+```
+
+9.3 Ctrl-Z on a foreground command
+  terminal -> SIGTSTP to the shell -> sigtstp_handler -> kill(-fg_pid,
+  SIGTSTP) -> waitpid returns WIFSTOPPED -> print "[N] Stopped name" ->
+  bg_job_add(..., "Stopped") -> tcsetpgrp(shell) -> prompt.
+
+9.4 log execute N
+  log_command -> index (log_count - N + log_start) % 15 -> copy ->
+  run_shell_command(copy, shell_home_dir) -> normal dispatch (the executed
+  command is stored again, subject to the repeat check).
+
+
+================================================================================
+10. ERROR HANDLING AND MESSAGES
+================================================================================
+Errors are printed to stdout with printf (fixed strings the test suite
+checks). Some system failures use perror (stderr): "fork failed", "pipe
+failed", "getcwd", "tcsetpgrp", "malloc", "open input_file", "open
+output_file". There is no logging framework.
+
+  Invalid Syntax!                    parser rejection; empty pipe segment;
+                                     reveal with nothing after '|';
+                                     log execute out of range
+  reveal: Invalid Syntax!            reveal with >1 target
+  log: Invalid Syntax!               bad log arguments / nested log execute
+  No such directory!                 hop/reveal target missing
+  No such file or directory          input redirect file missing
+  Unable to create file for writing  output redirect cannot open
+  Command not found!                 execvp failed (child exits 127)
+  Too many commands in pipeline      more than 10 stages
+  Input too long!                    line longer than 1023 chars
+  Invalid syntax!                    ping argument errors
+  No such process found              ping target missing
+  No such job / Job already running  fg/bg
+  <name> with pid <p> exited normally|abnormally   background completion
+  logout                             Ctrl-D on a TTY
+
+
+================================================================================
+11. SECURITY IMPLEMENTATION
+================================================================================
+Context: a local interactive shell that runs with the user's own
+privileges. Network, authentication, CORS, CSRF, SQL and XSS do not apply.
+
+Implemented
+  - Bounded buffers throughout (fixed limits with strncpy/snprintf and
+    explicit termination; argc/pipeline/job/history caps; argv compaction
+    so built-ins never see NULL holes).
+  - Overlong input is discarded rather than run as a second command.
+  - History file created with mode 0600 and O_NOFOLLOW (no symlink attack
+    on ~/.shell_history).
+  - `log execute` recursion is blocked.
+  - ping validates numeric input.
+  - Signal handlers only call kill() (async-signal-safe) or set a flag;
+    fg_pid is volatile.
+  - Failed fork/pipe calls close file descriptors and wait for children
+    already started.
+
+Gaps / observations (from code inspection)
+  - Output redirect files are created with 0666 (minus umask), which is
+    standard shell behaviour.
+  - On Ctrl-D, background jobs whose state is "Running" get SIGKILL; stopped
+    jobs are left as they are.
+  - `ping` can signal any pid the user is allowed to signal (expected for
+    a shell, same as `kill`).
+
+
+================================================================================
+12. INSTALLATION, BUILD AND RUN
+================================================================================
+Prerequisites: Linux (POSIX), gcc, make. For tests: expect.
+
+  cd shell
+  make            # compiles src/*.c to src/*.o and links shell.out
+  ./shell.out     # start the shell; its starting directory becomes "~"
+  make clean      # remove objects and binary
+
+There is no install, deployment, migration or production configuration.
+
+
+================================================================================
+13. TESTING
+================================================================================
+Framework: Expect (shell.tcl). There are no unit tests.
+
+Run:
+  cd shell && expect shell.tcl          # or ./shell.tcl if executable
+  VERBOSE=1 expect shell.tcl            # show shell output
+Note: the tests run with your real HOME, so they write
+~/.shell_history.
+
+Groups run by main in shell.tcl: echo, shell behavior, hop basic, hop prompt,
+reveal basic/options/alias, output/append/input redirects, builtin
+redirects, multiple redirects, pipe basic/chain, sequential, job background,
+job management, signals, history basic/execute/management, complex commands.
+`run_conditional_tests` (&&) exists but is commented out in main.
+
+Result actually observed on 2026-12-17: passed 78, failed 2, total 80.
+The same two tests also fail on the code before the latest fixes (checked
+by stashing them):
+  1. "job completion": expects "sleep 1 & with pid ... exited normally"
+     to appear BEFORE the output of the next command ("trigger"). The shell
+     prints only the first word ("sleep") and reports completion when the
+     NEXT prompt is drawn (after that command's output).
+  2. "log execute with pipes": expects `log execute N` to work as a stage
+     of a pipeline (e.g. "log execute 2 | wc -c"). log is only dispatched
+     when it is the first word, and pipeline stages are exec'd, so this is
+     not supported.
+
+
+================================================================================
+14. DESIGN DECISIONS AND PATTERNS
+================================================================================
+Verified from the code:
+  - Modules separated by responsibility (parse / dispatch / builtins /
+    exec / jobs / signals / prompt), with one header per module.
+  - Validate-then-reparse: the grammar checker is separate from execution,
+    which tokenizes again with strtok.
+  - One process group per job, and signals are forwarded by the shell.
+  - Polling-based job reaping at the prompt instead of reaping inside the
+    SIGCHLD handler.
+  - Built-ins that must change shell state (hop, log, job control) run in
+    the shell process. reveal runs in-process except in pipelines.
+Observations:
+  - The dispatcher is a long if-chain in a single function (around 370
+    lines).
+  - Commented-out and unused functions remain (see 15).
+
+
+================================================================================
+15. KNOWN ISSUES AND LIMITATIONS
+================================================================================
+Evidence-based (from code and/or test results):
+  - `&&` is tokenized but not accepted by the grammar ("Invalid Syntax!").
+  - Operators must be surrounded by spaces at execution time ("ls|wc"
+    passes the parser but runs as a single word).
+  - No quoting, escaping, globbing or variable expansion.
+  - "&" is allowed only at the end of the whole line. In "a ; b &" only the
+    piece containing '&' (b) runs in the background. Background pipelines
+    run in the foreground.
+  - The pipeline path does not set fg_pid, so Ctrl-C/Ctrl-Z are not
+    forwarded to pipelines.
+  - Redirection is ignored for built-in output other than reveal.
+  - reveal in a pipeline supports only one following command.
+  - reveal -l does not show long-format details.
+  - The background completion message uses only the command's first word
+    and is delayed until the next prompt (test failure 1).
+  - log execute cannot be used inside pipelines (test failure 2).
+  - The prompt's "~" is the startup directory, not $HOME.
+  - The "[DEBUG SHELL START DIRECTORY]" line is printed at every startup.
+  - Unused code: execute_two_command_pipeline, find_job_by_pid, the
+    sigchld_received flag (written but never read), and a commented-out
+    old pipeline implementation in executor.c.
+  - MAX_CMD_LEN is defined in three places.
+  - The Makefile does not track header dependencies.
+  - No TODO/FIXME comments exist in the source.
+
+
+================================================================================
+16. FUTURE IMPROVEMENTS — SUGGESTIONS ONLY (NOT IMPLEMENTED)
+================================================================================
+  High priority
+   - Accept TOKEN_AND in parse_shell_cmd and run the next piece based on the
+     exit status (enables the commented-out && tests).
+   - Store the full command line in completion messages and print them
+     before running the next command (fixes test 1).
+   - Dispatch built-ins inside pipelines (fixes test 2).
+  Architecture / code quality
+   - Make the parser output a command structure and execute that, instead
+     of re-tokenizing with strtok.
+   - Split run_shell_command into a built-in table plus handlers.
+   - Remove unused/dead code. Define MAX_CMD_LEN once. Add header
+     dependencies to the Makefile.
+  Job control
+   - Set fg_pid (or one process group) for pipelines. Give the terminal to
+     foreground jobs with tcsetpgrp.
+  Testing
+   - Run shell.tcl with a temporary HOME so it does not touch the real
+     history.
+
+
+================================================================================
+17. DEVELOPER COMMAND REFERENCE
+================================================================================
+  make                     build shell.out
+  make clean               remove build output
+  ./shell.out              run
+  expect shell.tcl         run the test suite
+  VERBOSE=1 expect shell.tcl
+  (No lint, format, migration, seed or deploy commands exist.)
+
+
+================================================================================
+18. FILE DEPENDENCY RELATIONSHIPS
+================================================================================
+  main.c       includes intrinsics.h prompt.h parser.h executor.h signals.h
+               bg_jobs.h; calls almost every module
+  intrinsics.c includes intrinsics.h; calls run_shell_command and
+               tokenize_input_to_argv (both in main.c)  <- circular call path
+  executor.c   includes executor.h intrinsics.h; calls reveal_command
+  bg_jobs.c    includes bg_jobs.h; uses sigchld_received (signals.c)
+  signals.c    includes signals.h bg_jobs.h; uses fg_pid (bg_jobs.c)
+  prompt.c     includes prompt.h
+  parser.c     includes parser.h; self-contained
+
+```mermaid
+graph LR
+    main.c --> parser.c
+    main.c --> prompt.c
+    main.c --> intrinsics.c
+    main.c --> executor.c
+    main.c --> bg_jobs.c
+    main.c --> signals.c
+    intrinsics.c -->|log execute: run_shell_command| main.c
+    executor.c -->|reveal_command| intrinsics.c
+    signals.c -->|fg_pid| bg_jobs.c
+    bg_jobs.c -->|sigchld_received| signals.c
+```
+
+
+================================================================================
+19. FINAL SUMMARY
+================================================================================
+  What: a POSIX command-line shell in C99 (course mini-project OSN-MP1).
+  Implemented: prompt; syntax validation; built-ins hop, reveal (-a/-l), log
+    (persistent 15-entry history, purge, execute); external commands;
+    < > >> redirection; multi-stage pipes; ';' sequencing; background '&';
+    activities, ping, fg, bg; Ctrl-C/Ctrl-Z forwarding; Ctrl-D logout.
+  Not implemented: && conditionals (tokenized only), quoting/expansion,
+    background pipelines, built-ins inside pipelines (other than a leading
+    reveal).
+  Stack: C99, POSIX APIs, gcc, make; Expect for tests. No external
+    libraries, database, network or deployment.
+  Status: builds cleanly; tests 78/80 pass (2 known failures, Section 13).
+  Run: `make && ./shell.out`.
+  Read first: src/main.c (main, run_shell_command), then src/parser.c,
+    src/executor.c, src/intrinsics.c, src/bg_jobs.c, src/signals.c.
+  Needs work: see Sections 15–16.
+================================================================================

@@ -49,6 +49,8 @@ void run_shell_command(char *cmd, const char *home_dir)
         background = 1;
         argv[--argc] = NULL;
     }
+    if (argc == 0)
+        return;
 
     for (int i = 0; argv[i]; ++i)
     {
@@ -114,6 +116,19 @@ void run_shell_command(char *cmd, const char *home_dir)
             i++;
         }
     }
+
+    /* Compact argv: remove NULL holes left by redirection tokens so that
+       argc is accurate and later tokens (e.g. pipes) are not lost. */
+    {
+        int j = 0;
+        for (int i = 0; i < argc; ++i)
+            if (argv[i])
+                argv[j++] = argv[i];
+        argv[j] = NULL;
+        argc = j;
+    }
+    if (argc == 0)
+        return;
 
     int has_pipe = 0;
     for (int i = 0; argv[i]; ++i)
@@ -205,7 +220,7 @@ void run_shell_command(char *cmd, const char *home_dir)
         for (int i = 0; i < bg_job_count; ++i)
             for (int j = i + 1; j < bg_job_count; ++j)
             {
-                char cmd1[256], cmd2[256];
+                char cmd1[256] = "", cmd2[256] = "";
                 sscanf(bg_jobs[i].command_line, "%255s", cmd1);
                 sscanf(bg_jobs[j].command_line, "%255s", cmd2);
 
@@ -231,28 +246,33 @@ void run_shell_command(char *cmd, const char *home_dir)
 
         char *endptr;
         long pid_val = strtol(argv[1], &endptr, 10);
-        if (*endptr != '\0' || pid_val <= 0)
+        if (endptr == argv[1] || *endptr != '\0' || pid_val <= 0)
         {
             printf("Invalid syntax!\n");
             return;
         }
 
         long sig_val = strtol(argv[2], &endptr, 10);
-        if (*endptr != '\0')
+        if (endptr == argv[2] || *endptr != '\0')
         {
             printf("Invalid syntax!\n");
             return;
         }
 
+        if (sig_val < 0 || pid_val > INT_MAX)
+        {
+            printf("Invalid syntax!\n");
+            return;
+        }
         pid_t pid = (pid_t)pid_val;
-        int sig = (int)sig_val;
+        int sig = (int)(sig_val % 32);
 
         if (kill(pid, 0) < 0)
         {
             printf("No such process found\n");
             return;
         }
-        if (kill(pid, sig % 32) < 0)
+        if (kill(pid, sig) < 0)
         {
             printf("No such process found\n");
             return;
@@ -275,6 +295,9 @@ void run_shell_command(char *cmd, const char *home_dir)
             kill(bg_jobs[idx].pid, SIGCONT);
 
         pid_t job_pid = bg_jobs[idx].pid;
+        char job_cmd[MAX_CMD_LEN];
+        strncpy(job_cmd, bg_jobs[idx].command_line, sizeof(job_cmd) - 1);
+        job_cmd[sizeof(job_cmd) - 1] = '\0';
         bg_job_remove(idx);
 
         fg_pid = job_pid;
@@ -283,11 +306,11 @@ void run_shell_command(char *cmd, const char *home_dir)
 
         if (WIFSTOPPED(status))
         {
-            char cmd_name[256];
-            sscanf(cmd, "%255s", cmd_name);
+            char cmd_name[256] = "";
+            sscanf(job_cmd, "%255s", cmd_name);
             printf("\n[%d] Stopped %s\n", next_job_number, cmd_name);
             fflush(stdout);
-            bg_job_add(fg_pid, cmd, "Stopped");
+            bg_job_add(fg_pid, job_cmd, "Stopped");
             if (tcsetpgrp(STDIN_FILENO, getpgrp()) < 0)
             {
                 perror("tcsetpgrp");
@@ -327,8 +350,21 @@ void run_shell_command(char *cmd, const char *home_dir)
     {
         if (strcmp(argv[i], "|") == 0)
         {
+            if (command_count >= MAX_PIPE_COMMANDS)
+            {
+                printf("Too many commands in pipeline\n");
+                return;
+            }
             argv[i] = NULL;
             pipe_positions[command_count++] = i + 1;
+        }
+    }
+    for (int i = 0; i < command_count; ++i)
+    {
+        if (argv[pipe_positions[i]] == NULL)
+        {
+            printf("Invalid Syntax!\n");
+            return;
         }
     }
 
@@ -357,7 +393,7 @@ void run_shell_command(char *cmd, const char *home_dir)
             waitpid(child_pid, &status, WUNTRACED);
             if (WIFSTOPPED(status))
             {
-                char cmd_name[256];
+                char cmd_name[256] = "";
                 sscanf(cmd, "%255s", cmd_name);
                 printf("\n[%d] Stopped %s\n", next_job_number, cmd_name);
                 fflush(stdout);
@@ -421,6 +457,14 @@ int main(void)
                 break;
             }
         }
+        if (strchr(input, '\n') == NULL && !feof(stdin))
+        {
+            int ch;
+            while ((ch = getchar()) != '\n' && ch != EOF)
+                ;
+            printf("Input too long!\n");
+            continue;
+        }
         input[strcspn(input, "\n")] = '\0';
         if (strlen(input) == 0)
             continue;
@@ -448,7 +492,9 @@ int main(void)
         {
             while (*cmd == ' ' || *cmd == '\t')
                 ++cmd;
-            char *end = cmd + strlen(cmd) - 1;
+            char *end = cmd + strlen(cmd);
+            if (end != cmd)
+                --end;
             while (end > cmd && (*end == ' ' || *end == '\t'))
                 *end-- = '\0';
             if (strlen(cmd) > 0)

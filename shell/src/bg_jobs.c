@@ -13,7 +13,7 @@ extern volatile sig_atomic_t sigchld_received;
 bg_job bg_jobs[MAX_BG_JOBS];
 int bg_job_count = 0;
 int next_job_number = 1;
-pid_t fg_pid = -1;
+volatile pid_t fg_pid = -1;
 
 void bg_job_add(pid_t pid, const char *cmdline, const char *state)
 {
@@ -80,7 +80,7 @@ void check_bg_jobs(void)
         }
         if (WIFEXITED(status))
         {
-            char cmd_name[256];
+            char cmd_name[256] = "";
             sscanf(bg_jobs[i].command_line, "%255s", cmd_name);
 
             if (WEXITSTATUS(status) == 0)
@@ -93,7 +93,7 @@ void check_bg_jobs(void)
         }
         else if (WIFSIGNALED(status))
         {
-            char cmd_name[256];
+            char cmd_name[256] = "";
             sscanf(bg_jobs[i].command_line, "%255s", cmd_name);
             printf("%s with pid %d exited abnormally\n", cmd_name, bg_jobs[i].pid);
             fflush(stdout);

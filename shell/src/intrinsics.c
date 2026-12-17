@@ -9,6 +9,7 @@
 #include <limits.h>
 #include <sys/wait.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 
 #define MAX_LOG_CMDS 15
 #define MAX_CMD_LEN 1024
@@ -63,8 +64,16 @@ static void save_log_to_file(void)
 {
     if (!log_initialized) return;
     
-    FILE *file = fopen(log_file_path, "w");
-    if (file) {
+    /* Private permissions; refuse to follow a symlink planted at the path. */
+    int fd = open(log_file_path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return;
+    FILE *file = fdopen(fd, "w");
+    if (!file) {
+        close(fd);
+        return;
+    }
+    {
         for (int i = 0; i < log_count; i++) {
             int real_index = (log_start + i) % MAX_LOG_CMDS;
             fprintf(file, "%s\n", command_log[real_index]);
@@ -157,6 +166,8 @@ void hop_command(int argc, char *argv[], const char *home_dir)
 
     for (int i = 1; i < argc; i++)
     {
+        if (argv[i] == NULL)
+            continue;
         if (strcmp(argv[i], "~") == 0)
         {
             if (chdir(home_dir) != 0)
@@ -412,8 +423,18 @@ void log_command(int argc, char *argv[])
         strncpy(cmd_to_execute, command_log[real_idx], MAX_CMD_LEN - 1);
         cmd_to_execute[MAX_CMD_LEN - 1] = '\0';
 
+        static int log_exec_depth = 0;
+        if (log_exec_depth > 0)
+        {
+            printf("log: Invalid Syntax!\n");
+            return;
+        }
         const char *home_to_use = (strlen(shell_home_dir) > 0) ? shell_home_dir : getenv("HOME");
+        if (!home_to_use)
+            return;
+        log_exec_depth++;
         run_shell_command(cmd_to_execute, home_to_use);
+        log_exec_depth--;
         return;
     }
 

@@ -3,7 +3,7 @@
 
 #include <sys/types.h>
 
-extern pid_t fg_pid;
+extern volatile pid_t fg_pid;
 
 void install_signal_handlers(void);
 void sigint_handler(int sig);

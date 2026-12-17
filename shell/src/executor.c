@@ -184,12 +184,17 @@ void execute_reveal_in_pipeline(int argc, char **argv, const char *home_dir,
             pipe_pos = i;
             break;
         }
-        if (argv[i] && argv[i][0] != '\0')
+        if (argv[i] && argv[i][0] != '\0' && reveal_argc < 99)
         {
             reveal_argv[reveal_argc++] = argv[i];
         }
     }
     reveal_argv[reveal_argc] = NULL;
+    if (pipe_pos < 0 || argv[pipe_pos + 1] == NULL)
+    {
+        printf("Invalid Syntax!\n");
+        return;
+    }
     char **pipe_cmd = &argv[pipe_pos + 1];
 
     int pipefd[2];
@@ -221,7 +226,15 @@ void execute_reveal_in_pipeline(int argc, char **argv, const char *home_dir,
         setpgid(0, 0);
 
         reveal_command(reveal_argc, reveal_argv, home_dir);
+        fflush(stdout);
         _exit(0);
+    }
+    if (pid1 < 0)
+    {
+        perror("fork failed");
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return;
     }
 
     pid_t pid2 = fork();
@@ -249,12 +262,17 @@ void execute_reveal_in_pipeline(int argc, char **argv, const char *home_dir,
         printf("Command not found!\n");
         _exit(127);
     }
+    close(pipefd[0]);
+    close(pipefd[1]);
+    if (pid2 < 0)
+    {
+        perror("fork failed");
+        waitpid(pid1, NULL, 0);
+        return;
+    }
 
     setpgid(pid1, pid1);
     setpgid(pid2, pid2);
-
-    close(pipefd[0]);
-    close(pipefd[1]);
 
     waitpid(pid1, NULL, 0);
     waitpid(pid2, NULL, 0);
@@ -279,6 +297,10 @@ void execute_multi_command_pipeline(
             if (pipe(pipefd) == -1)
             {
                 perror("pipe failed");
+                if (fd_in != 0)
+                    close(fd_in);
+                for (int k = 0; k < i; ++k)
+                    waitpid(pids[k], NULL, 0);
                 return;
             }
         }
@@ -330,6 +352,15 @@ void execute_multi_command_pipeline(
         else if (pid < 0)
         {
             perror("fork failed");
+            if (fd_in != 0)
+                close(fd_in);
+            if (i < count - 1)
+            {
+                close(pipefd[0]);
+                close(pipefd[1]);
+            }
+            for (int k = 0; k < i; ++k)
+                waitpid(pids[k], NULL, 0);
             return;
         }
 

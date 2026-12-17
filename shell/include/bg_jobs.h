@@ -16,7 +16,7 @@ typedef struct {
 extern bg_job bg_jobs[MAX_BG_JOBS];
 extern int bg_job_count;
 extern int next_job_number;
-extern pid_t fg_pid;
+extern volatile pid_t fg_pid;
 
 void bg_job_add(pid_t pid, const char *cmdline, const char *state);
 void bg_job_remove(int idx);
